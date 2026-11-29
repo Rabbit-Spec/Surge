@@ -1,88 +1,170 @@
 # 深巷有喵的「Surge」上游同步规则
-# 版本：1.4.2
-# 日期：2026.11.02
+# 版本：1.5.0
 # 作者：https://github.com/Rabbit-Spec/Surge
 
 name: Auto-Surge-Rules
 
-# 触发器配置
 on:
   schedule:
-    # 定时任务：北京时间每天 04:00 执行
+    # 北京时间每天 04:00 执行
     - cron: '0 20 * * *'
-  # 允许手动触发
   workflow_dispatch:
 
-# 权限配置
 permissions:
   contents: write
 
 jobs:
   update-rules:
     runs-on: ubuntu-latest
-    
-    # 强制所有 JavaScript Actions 使用 Node.js 24
+
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-      
+
     steps:
-      # 步骤 1：检出代码
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 步骤 2：下载、清洗、合并去重、统计并归档
-      - name: Download, Merge and Filter Rules
+      - name: Download, Validate, Merge and Filter Rules
+        id: sync
         run: |
-          # 创建输出目录及手动规则存储目录
           mkdir -p Rules/Manual
-          
-          # 获取北京时间
           UPDATE_TIME=$(TZ="Asia/Shanghai" date +"%Y.%m.%d %H:%M:%S")
-          
-          # 1. 定义标准处理函数 (用于 1对1 的规则同步)
+          USER_AGENT="Surge/3350"
+          FAILED_REPORT=""
+          LAST_FAIL_REASON=""
+
+          record_failure() {
+            local target=$1
+            local reason=$2
+            local url=$3
+            FAILED_REPORT="${FAILED_REPORT}- ${target} | 原因: ${reason} | 链接: ${url}\n"
+            echo "::warning::跳过 ${target}（${reason}）：${url}"
+          }
+
+          # 校验上游响应：必须 HTTP 200 + 非空非错误页 + 合法 Surge 语法
+          fetch_and_validate() {
+            local url=$1
+            local out_file=$2
+            local mode=${3:-rule-set}
+            local raw_file
+            raw_file=$(mktemp)
+            LAST_FAIL_REASON=""
+
+            local http_code
+            http_code=$(curl -sSL --retry 2 --retry-delay 3 --connect-timeout 15 --max-time 45 \
+              -A "$USER_AGENT" \
+              -w "%{http_code}" \
+              -o "$raw_file" \
+              "$url" || echo "000")
+
+            if [ "$http_code" != "200" ]; then
+              LAST_FAIL_REASON="HTTP ${http_code}"
+              rm -f "$raw_file"
+              return 1
+            fi
+
+            sed 's/\r//g' "$raw_file" | grep -v '^#' | grep -v '^[[:space:]]*$' > "$out_file" || true
+            rm -f "$raw_file"
+
+            if [ ! -s "$out_file" ]; then
+              LAST_FAIL_REASON="响应正文为空"
+              return 1
+            fi
+
+            if grep -qiE '^(forbidden|not found|access denied|too many requests)$|<html|<!doctype' "$out_file"; then
+              LAST_FAIL_REASON="返回错误页内容"
+              return 1
+            fi
+
+            if [ "$mode" = "domain-set" ]; then
+              if ! grep -q '\.' "$out_file"; then
+                LAST_FAIL_REASON="未检测到有效 DOMAIN-SET 域名"
+                return 1
+              fi
+            else
+              if ! grep -qE '^(DOMAIN|DOMAIN-SUFFIX|DOMAIN-KEYWORD|DOMAIN-WILDCARD|DOMAIN-SET|IP-CIDR|IP-CIDR6|IP-ASN|GEOIP|URL-REGEX|USER-AGENT|PROCESS-NAME|DEST-PORT|SRC-PORT|IN-PORT|SRC-IP|DEVICE-NAME|MAC-ADDRESS|PROTOCOL|HOSTNAME-TYPE|SUBNET|CELLULAR-RADIO|CELLULAR-CARRIER|AND|OR|NOT|SCRIPT|RULE-SET),' "$out_file"; then
+                LAST_FAIL_REASON="未检测到有效 Surge RULE-SET 语法"
+                return 1
+              fi
+            fi
+
+            return 0
+          }
+
+          clean_manual_file() {
+            awk '
+              { sub(/\r$/, "") }
+              /^[[:space:]]*$/ { blank = blank $0 "\n"; next }
+              { printf "%s%s\n", blank, $0; blank = "" }
+            ' "$1"
+          }
+
+          apply_exclude() {
+            local exclude_file=$1
+            local input_file=$2
+            local output_file=$3
+            if [ -f "$exclude_file" ] && [ -s "$exclude_file" ]; then
+              local clean_ex
+              clean_ex=$(mktemp)
+              sed 's/\r//g' "$exclude_file" | grep -v '^[[:space:]]*$' > "$clean_ex" || true
+              if [ -s "$clean_ex" ]; then
+                grep -vFf "$clean_ex" "$input_file" >> "$output_file" || true
+              else
+                cat "$input_file" >> "$output_file"
+              fi
+              rm -f "$clean_ex"
+            else
+              cat "$input_file" >> "$output_file"
+            fi
+          }
+
           process_rule() {
             local source_url=$1
             local target_name=$2
             local display_name=$3
-            
+            local rule_mode=${4:-rule-set}
+
             local target_path="Rules/$target_name"
             local filename_no_ext="${target_name%.*}"
             local manual_file="Rules/Manual/${filename_no_ext}.txt"
             local exclude_file="Rules/Manual/${filename_no_ext}.exclude.txt"
-            
+
+            local upstream_clean
+            upstream_clean=$(mktemp)
+
+            # 校验失败时直接退出函数，保留仓库内原有的 target_path 不覆写
+            if ! fetch_and_validate "$source_url" "$upstream_clean" "$rule_mode"; then
+              record_failure "$target_name" "$LAST_FAIL_REASON" "$source_url"
+              rm -f "$upstream_clean"
+              return 0
+            fi
+
+            local temp_body
             temp_body=$(mktemp)
-            
-            # A. 合并手动追加规则 (去除尾部多余空行，紧凑输出)
+
             if [ -f "$manual_file" ]; then
-              # 剔除 Windows 回车符，并过滤文件末尾悬挂的空白行
               local clean_manual
-              clean_manual=$(awk '
-                { sub(/\r$/, "") }
-                /^[[:space:]]*$/ { blank = blank $0 "\n"; next }
-                { printf "%s%s\n", blank, $0; blank = "" }
-              ' "$manual_file")
-              
+              clean_manual=$(clean_manual_file "$manual_file")
               if [ -n "$clean_manual" ]; then
                 echo "# ======= 手动维护规则 ========" >> "$temp_body"
                 echo "$clean_manual" >> "$temp_body"
               fi
             fi
-            
-            # B. 写入上游同步规则 (紧贴手动规则输出)
+
             echo "# ======= 上游同步规则 ========" >> "$temp_body"
-            if [ -f "$exclude_file" ] && [ -s "$exclude_file" ]; then
-              curl -sL "$source_url" | sed 's/\r//g' | grep -v '^#' | grep -v '^[[:space:]]*$' | grep -vFf "$exclude_file" >> "$temp_body"
-            else
-              curl -sL "$source_url" | sed 's/\r//g' | grep -v '^#' | grep -v '^[[:space:]]*$' >> "$temp_body"
-            fi
-            
-            # C. 规则去重（保留注释顺序，去除正文完全重复的行）
+            apply_exclude "$exclude_file" "$upstream_clean" "$temp_body"
+            rm -f "$upstream_clean"
+
             awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' "$temp_body" > "${temp_body}.tmp" && mv "${temp_body}.tmp" "$temp_body"
-            
-            # D. 统计非注释且非空行的行数
-            local rule_count=$(grep -v '^#' "$temp_body" | grep -v '^[[:space:]]*$' | wc -l)
-            
-            # E. 构造最终文件
+            local rule_count
+            rule_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$temp_body")
+
+            if [ "$rule_count" -eq 0 ]; then
+              record_failure "$target_name" "排除过滤后有效规则数为 0" "$source_url"
+              rm -f "$temp_body"
+              return 0
+            fi
+
             {
               echo "# NAME: $display_name"
               echo "# AUTHOR: Rabbit-Spec"
@@ -93,137 +175,115 @@ jobs:
               cat "$temp_body"
             } > "$target_path"
 
+            echo "[OK] $target_name -> $rule_count 条规则"
             rm -f "$temp_body"
           }
-          
+
           # --- 第一部分：常规规则同步 ---
-          # Loyalsoldier 仓库
-          URL_PROXY="https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/cncidr.txt"
-          process_rule "$URL_PROXY" "ChinaCIDR.list" "深巷有喵的「ChinaCIDR」规则"
-
-          # Sukka 仓库
-          URL_PROXY="https://ruleset.skk.moe/List/ip/telegram.conf"
-          process_rule "$URL_PROXY" "Telegram.list" "深巷有喵的「Telegram」规则"
-          
-          # EAlyce 仓库
-          URL_PROXY="https://raw.githubusercontent.com/EAlyce/conf/refs/heads/main/Rule/OpenAI.list"
-          process_rule "$URL_PROXY" "AIGC.list" "深巷有喵的「AIGC」规则"
-
-          # Virgil Clyne 仓库
-          URL_PROXY="https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/ASN.China.list"
-          process_rule "$URL_PROXY" "ChinaASN.list" "深巷有喵的「ChinaASN」规则"
-
-          URL_PROXY="https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/ASN.Telegram.list"
-          process_rule "$URL_PROXY" "TelegramASN.list" "深巷有喵的「TelegramASN」规则"
+          process_rule "https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/cncidr.txt" "ChinaCIDR.list" "深巷有喵的「ChinaCIDR」规则"
+          process_rule "https://ruleset.skk.moe/List/ip/telegram.conf" "Telegram.list" "深巷有喵的「Telegram」规则"
+          process_rule "https://raw.githubusercontent.com/EAlyce/conf/refs/heads/main/Rule/OpenAI.list" "AIGC.list" "深巷有喵的「AIGC」规则"
+          process_rule "https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/ASN.China.list" "ChinaASN.list" "深巷有喵的「ChinaASN」规则"
+          process_rule "https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/ASN.Telegram.list" "TelegramASN.list" "深巷有喵的「TelegramASN」规则"
 
           # MagicRule 仓库
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/China_domain-set_beb3d5e7a3bf4d87.list"
-          process_rule "$URL_PROXY" "China.list" "深巷有喵的「China」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/China_domain-set_beb3d5e7a3bf4d87.list" "China.list" "深巷有喵的「China」规则" "domain-set"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Apple_rules_50be57f093bd1fff.list" "Apple.list" "深巷有喵的「Apple」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Google_rules_0804a8c31c599a1e.list" "Google.list" "深巷有喵的「Google」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Instagram_rules_7a25b214a1a8549b.list" "Instagram.list" "深巷有喵的「Instagram」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Facebook_rules_d466caed63d7550c.list" "Facebook.list" "深巷有喵的「Facebook」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Microsoft_rules_7fd3d40967dabeef.list" "Microsoft.list" "深巷有喵的「Microsoft」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/YouTube_rules_329ca26de78c21fe.list" "YouTube.list" "深巷有喵的「YouTube」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Netflix_rules_56d52a775e1c2240.list" "Netflix.list" "深巷有喵的「Netflix」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Disney_rules_2b565301c4989fb0.list" "Disney.list" "深巷有喵的「Disney」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Spotify_rules_f68f1309f01d1ad3.list" "Spotify.list" "深巷有喵的「Spotify」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/TikTok_rules_f1418ba5f368c034.list" "TikTok.list" "深巷有喵的「TikTok」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/BiliBili_rules_2465ea6448cc4fe0.list" "BiliBili.list" "深巷有喵的「BiliBili」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/ChinaMedia_rules_ea2d0c525bf1fe29.list" "ChinaMedia.list" "深巷有喵的「ChinaMedia」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/GlobalMedia_rules_cbbbcb6dca56af83.list" "GlobalMedia.list" "深巷有喵的「GlobalMedia」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Lan_rules_a7096f98ad43c9dc.list" "LAN.list" "深巷有喵的「LAN」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/PayPal_rules_e33777c2ef792abd.list" "PayPal.list" "深巷有喵的「PayPal」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Whatsapp_rules_a176cc536b62182d.list" "Whatsapp.list" "深巷有喵的「Whatsapp」规则"
+          process_rule "https://magicrule.pages.dev/data/_shared/artifacts/GlobalGame_rules_d8c6da812d5e7f0b.list" "Game.list" "深巷有喵的「Game」规则"
 
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Apple_rules_50be57f093bd1fff.list"
-          process_rule "$URL_PROXY" "Apple.list" "深巷有喵的「Apple」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Google_rules_0804a8c31c599a1e.list"
-          process_rule "$URL_PROXY" "Google.list" "深巷有喵的「Google」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Instagram_rules_7a25b214a1a8549b.list"
-          process_rule "$URL_PROXY" "Instagram.list" "深巷有喵的「Instagram」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Facebook_rules_d466caed63d7550c.list"
-          process_rule "$URL_PROXY" "Facebook.list" "深巷有喵的「Facebook」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Microsoft_rules_7fd3d40967dabeef.list"
-          process_rule "$URL_PROXY" "Microsoft.list" "深巷有喵的「Microsoft」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/YouTube_rules_329ca26de78c21fe.list"
-          process_rule "$URL_PROXY" "YouTube.list" "深巷有喵的「YouTube」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Netflix_rules_56d52a775e1c2240.list"
-          process_rule "$URL_PROXY" "Netflix.list" "深巷有喵的「Netflix」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Disney_rules_2b565301c4989fb0.list"
-          process_rule "$URL_PROXY" "Disney.list" "深巷有喵的「Disney」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Spotify_rules_f68f1309f01d1ad3.list"
-          process_rule "$URL_PROXY" "Spotify.list" "深巷有喵的「Spotify」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/TikTok_rules_f1418ba5f368c034.list"
-          process_rule "$URL_PROXY" "TikTok.list" "深巷有喵的「TikTok」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/BiliBili_rules_2465ea6448cc4fe0.list"
-          process_rule "$URL_PROXY" "BiliBili.list" "深巷有喵的「BiliBili」规则" 
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/ChinaMedia_rules_ea2d0c525bf1fe29.list"
-          process_rule "$URL_PROXY" "ChinaMedia.list" "深巷有喵的「ChinaMedia」规则" 
-          
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/GlobalMedia_rules_cbbbcb6dca56af83.list"
-          process_rule "$URL_PROXY" "GlobalMedia.list" "深巷有喵的「GlobalMedia」规则"  
-          
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Lan_rules_a7096f98ad43c9dc.list"
-          process_rule "$URL_PROXY" "LAN.list" "深巷有喵的「LAN」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/PayPal_rules_e33777c2ef792abd.list"
-          process_rule "$URL_PROXY" "PayPal.list" "深巷有喵的「PayPal」规则"
-
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/Whatsapp_rules_a176cc536b62182d.list"
-          process_rule "$URL_PROXY" "Whatsapp.list" "深巷有喵的「Whatsapp」规则"
-          
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/GlobalGame_rules_d8c6da812d5e7f0b.list"
-          process_rule "$URL_PROXY" "Game.list" "深巷有喵的「Game」规则"
-          
           # AMEKIN 仓库
-          URL_PROXY="https://raw.githubusercontent.com/AMEKIN/Surge/refs/heads/main/rules/Meta.list"
-          process_rule "$URL_PROXY" "Meta.list" "深巷有喵的「Meta」规则"  
+          process_rule "https://raw.githubusercontent.com/AMEKIN/Surge/refs/heads/main/rules/Meta.list" "Meta.list" "深巷有喵的「Meta」规则"
+
+          # LM-Firefly 仓库（新增 Nintendo）
+          process_rule "https://raw.githubusercontent.com/LM-Firefly/Rules/refs/heads/master/Game/Nintendo.list" "Nintendo.list" "深巷有喵的「Nintendo」规则"
 
           # --- 第二部分：Proxy.list 聚合处理 ---
           PROXY_TARGET="Rules/Proxy.list"
           PROXY_EXCLUDE="Rules/Manual/Proxy.exclude.txt"
           PROXY_MANUAL="Rules/Manual/Proxy.txt"
           proxy_temp=$(mktemp)
-          
-          # A. Proxy 手动规则
+          proxy_failed=0
+
           if [ -f "$PROXY_MANUAL" ]; then
-            echo "# ======= 手动维护规则 ========" >> "$proxy_temp"
-            cat "$PROXY_MANUAL" >> "$proxy_temp"
-            echo "" >> "$proxy_temp"
+            clean_proxy_manual=$(clean_manual_file "$PROXY_MANUAL")
+            if [ -n "$clean_proxy_manual" ]; then
+              echo "# ======= 手动维护规则 ========" >> "$proxy_temp"
+              echo "$clean_proxy_manual" >> "$proxy_temp"
+            fi
           fi
-          
-          # B. Proxy 聚合源
+
           PROXY_SUBS=(
             "Telegram|https://ruleset.skk.moe/List/ip/telegram.conf"
             "Github|https://magicrule.pages.dev/data/_shared/artifacts/GitHub_rules_02fb1aed89680882.list"
             "Proxy|https://magicrule.pages.dev/data/_shared/artifacts/Global_rules_b5f3bb33d8a4698a.list"
           )
-          
+
           for sub in "${PROXY_SUBS[@]}"; do
             name="${sub%%|*}"
             url="${sub#*|}"
-            echo "# ======= $name ========" >> "$proxy_temp"
-            if [ -f "$PROXY_EXCLUDE" ] && [ -s "$PROXY_EXCLUDE" ]; then
-              curl -sL "$url" | grep -v '^#' | grep -v '^[[:space:]]*$' | grep -vFf "$PROXY_EXCLUDE" >> "$proxy_temp"
-            else
-              curl -sL "$url" | grep -v '^#' | grep -v '^[[:space:]]*$' >> "$proxy_temp"
+            sub_clean=$(mktemp)
+
+            if ! fetch_and_validate "$url" "$sub_clean" "rule-set"; then
+              record_failure "Proxy.list（子源 ${name}）" "$LAST_FAIL_REASON" "$url"
+              rm -f "$sub_clean"
+              proxy_failed=1
+              break
             fi
+
+            echo "# ======= $name ========" >> "$proxy_temp"
+            apply_exclude "$PROXY_EXCLUDE" "$sub_clean" "$proxy_temp"
+            rm -f "$sub_clean"
           done
-          
-          # C. 合并去重
-          sed -i 's/\r//g' "$proxy_temp"
-          awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' "$proxy_temp" > "${proxy_temp}.tmp" && mv "${proxy_temp}.tmp" "$proxy_temp"
 
-          # D. 统计 Proxy 规则数
-          proxy_count=$(grep -v '^#' "$proxy_temp" | grep -v '^[[:space:]]*$' | wc -l)
-          
-          # E. 写入 Proxy.list 最终文件
-          echo "# NAME: 深巷有喵的「Proxy」规则" > "$PROXY_TARGET"
-          echo "# AUTHOR: Rabbit-Spec" >> "$PROXY_TARGET"
-          echo "# REPO: https://github.com/Rabbit-Spec/Surge" >> "$PROXY_TARGET"
-          echo "# UPDATED: $UPDATE_TIME" >> "$PROXY_TARGET"
-          echo "# TOTAL: $proxy_count" >> "$PROXY_TARGET"
-          echo "" >> "$PROXY_TARGET"
-          cat "$proxy_temp" >> "$PROXY_TARGET"
-          rm "$proxy_temp"
+          if [ "$proxy_failed" -eq 0 ]; then
+            sed -i 's/\r//g' "$proxy_temp"
+            awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' "$proxy_temp" > "${proxy_temp}.tmp" && mv "${proxy_temp}.tmp" "$proxy_temp"
+            proxy_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$proxy_temp")
 
-      # 步骤 3：Git 提交与推送到远程仓库
+            if [ "$proxy_count" -gt 0 ]; then
+              {
+                echo "# NAME: 深巷有喵的「Proxy」规则"
+                echo "# AUTHOR: Rabbit-Spec"
+                echo "# REPO: https://github.com/Rabbit-Spec/Surge"
+                echo "# UPDATED: $UPDATE_TIME"
+                echo "# TOTAL: $proxy_count"
+                echo ""
+                cat "$proxy_temp"
+              } > "$PROXY_TARGET"
+              echo "[OK] Proxy.list -> $proxy_count 条规则"
+            else
+              record_failure "Proxy.list" "排除过滤后有效规则数为 0" "聚合规则"
+            fi
+          fi
+          rm -f "$proxy_temp"
+
+          # 输出失效摘要供发信步骤读取
+          if [ -n "$FAILED_REPORT" ]; then
+            echo "has_failed=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "failed_report<<EOF"
+              printf "%b" "$FAILED_REPORT"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "has_failed=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Commit and Push Changes
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
@@ -234,3 +294,20 @@ jobs:
             git commit -m "$COMMIT_TIME Update"
             git push
           fi
+
+      - name: Send Alert Email on Upstream Failure
+        if: steps.sync.outputs.has_failed == 'true'
+        uses: dawidd6/action-send-mail@v24
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[Surge 规则同步告警] 部分上游规则失效已跳过更新"
+          to: ${{ secrets.MAIL_TO }}
+          from: "GitHub Actions <${{ secrets.MAIL_USERNAME }}>"
+          body: |
+            仓库 Rabbit-Spec/Surge 在同步上游规则时检测到以下规则源异常，已自动保留原文件未覆写：
+
+            ${{ steps.sync.outputs.failed_report }}
+            运行日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
