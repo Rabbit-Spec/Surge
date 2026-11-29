@@ -1,21 +1,21 @@
 # 沉浸式翻译
-.immersivetranslate.com
+DOMAIN-SUFFIX,immersivetranslate.com
 # 小佩宠物
-.petkit.com
-.petkit.cn
-.rtesvc.com
+DOMAIN-SUFFIX,petkit.com
+DOMAIN-SUFFIX,petkit.cn
+DOMAIN-SUFFIX,rtesvc.com
 # ASUS
-.asus.com
+DOMAIN-SUFFIX,asus.com
 # 1Password
-.agilebits.com
-.1password.com
-.1passwordusercontent.com
+DOMAIN-SUFFIX,agilebits.com
+DOMAIN-SUFFIX,1password.com
+DOMAIN-SUFFIX,1passwordusercontent.com
 # 圆刚采集卡
-.avermedia.com
+DOMAIN-SUFFIX,avermedia.com
 # Pokemon Sleep
-.sleep.pokemon
+DOMAIN-SUFFIX,sleep.pokemon
 # 鹅鸭杀
-cdp.cloud.unity3d.com
-config.uca.cloud.unity3d.com
+DOMAIN,cdp.cloud.unity3d.com
+DOMAIN,config.uca.cloud.unity3d.com
 # 猫点饭
-umami.mao.fan
+DOMAIN,umami.mao.fan
