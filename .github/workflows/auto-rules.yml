@@ -1,28 +1,33 @@
-# 深巷有喵的「Surge」上游同步规则
-# 版本：1.5.0
-# 作者：https://github.com/Rabbit-Spec/Surge
+# Surge 规则同步
+# 版本：1.5.1
+# 仓库：https://github.com/Rabbit-Spec/Surge
 
 name: Auto-Surge-Rules
 
 on:
   schedule:
-    # 北京时间每天 04:00 执行
+    # 每天 04:00 (UTC+8)
     - cron: '0 20 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: auto-surge-rules
+  cancel-in-progress: false
+
 jobs:
   update-rules:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download, Validate, Merge and Filter Rules
         id: sync
@@ -31,72 +36,94 @@ jobs:
           UPDATE_TIME=$(TZ="Asia/Shanghai" date +"%Y.%m.%d %H:%M:%S")
           USER_AGENT="Surge/3350"
           FAILED_REPORT=""
+          LAST_HTTP_CODE=""
           LAST_FAIL_REASON=""
 
           record_failure() {
             local target=$1
             local reason=$2
             local url=$3
-            FAILED_REPORT="${FAILED_REPORT}- ${target} | 原因: ${reason} | 链接: ${url}\n"
+            FAILED_REPORT="${FAILED_REPORT}- ${target} | ${reason} | ${url}\n"
             echo "::warning::跳过 ${target}（${reason}）：${url}"
           }
 
-          # 校验上游响应：必须 HTTP 200 + 非空非错误页 + 合法 Surge 语法
+          # 下载并校验
           fetch_and_validate() {
             local url=$1
             local out_file=$2
             local mode=${3:-rule-set}
             local raw_file
             raw_file=$(mktemp)
+
+            LAST_HTTP_CODE="000"
             LAST_FAIL_REASON=""
 
-            local http_code
-            http_code=$(curl -sSL --retry 2 --retry-delay 3 --connect-timeout 15 --max-time 45 \
+            # 请求
+            set +e
+            LAST_HTTP_CODE=$(curl -sSL --retry 2 --retry-delay 3 --connect-timeout 15 --max-time 45 \
               -A "$USER_AGENT" \
               -w "%{http_code}" \
               -o "$raw_file" \
-              "$url" || echo "000")
+              "$url" 2>/dev/null)
+            local curl_rc=$?
+            set -e
 
-            if [ "$http_code" != "200" ]; then
-              LAST_FAIL_REASON="HTTP ${http_code}"
+            if [ "$curl_rc" -ne 0 ]; then
+              case "$curl_rc" in
+                6)  LAST_FAIL_REASON="DNS解析失败" ;;
+                7)  LAST_FAIL_REASON="连接被拒绝" ;;
+                28) LAST_FAIL_REASON="请求超时" ;;
+                35|51|60) LAST_FAIL_REASON="SSL证书异常" ;;
+                *)  LAST_FAIL_REASON="网络异常(curl ${curl_rc})" ;;
+              esac
               rm -f "$raw_file"
               return 1
             fi
 
-            sed 's/\r//g' "$raw_file" | grep -v '^#' | grep -v '^[[:space:]]*$' > "$out_file" || true
+            # 状态码
+            if [ "$LAST_HTTP_CODE" != "200" ]; then
+              LAST_FAIL_REASON="HTTP ${LAST_HTTP_CODE}"
+              rm -f "$raw_file"
+              return 1
+            fi
+
+            # 去除首尾空白、注释与空行
+            tr -d '\r' < "$raw_file" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -vE '^(#|//|;|$)' > "$out_file" || true
             rm -f "$raw_file"
 
+            # 非空
             if [ ! -s "$out_file" ]; then
-              LAST_FAIL_REASON="响应正文为空"
+              LAST_FAIL_REASON="空内容"
               return 1
             fi
 
-            if grep -qiE '^(forbidden|not found|access denied|too many requests)$|<html|<!doctype' "$out_file"; then
-              LAST_FAIL_REASON="返回错误页内容"
+            # 错误页
+            if grep -qiE '^(forbidden|not found|access denied|too many requests|bad gateway|service unavailable)$|<html|<!doctype|<script' "$out_file"; then
+              LAST_FAIL_REASON="返回网页代码"
               return 1
             fi
 
+            # 语法
+            local bad_line=""
             if [ "$mode" = "domain-set" ]; then
-              if ! grep -q '\.' "$out_file"; then
-                LAST_FAIL_REASON="未检测到有效 DOMAIN-SET 域名"
-                return 1
-              fi
+              bad_line=$(grep -vE '^\.?[^[:space:]<>"'\''/,:]+$' "$out_file" | head -n 1 || true)
             else
-              if ! grep -qE '^(DOMAIN|DOMAIN-SUFFIX|DOMAIN-KEYWORD|DOMAIN-WILDCARD|DOMAIN-SET|IP-CIDR|IP-CIDR6|IP-ASN|GEOIP|URL-REGEX|USER-AGENT|PROCESS-NAME|DEST-PORT|SRC-PORT|IN-PORT|SRC-IP|DEVICE-NAME|MAC-ADDRESS|PROTOCOL|HOSTNAME-TYPE|SUBNET|CELLULAR-RADIO|CELLULAR-CARRIER|AND|OR|NOT|SCRIPT|RULE-SET),' "$out_file"; then
-                LAST_FAIL_REASON="未检测到有效 Surge RULE-SET 语法"
-                return 1
-              fi
+              bad_line=$(grep -vE '^(DOMAIN|DOMAIN-SUFFIX|DOMAIN-KEYWORD|DOMAIN-WILDCARD|DOMAIN-SET|IP-CIDR|IP-CIDR6|IP-ASN|GEOIP|URL-REGEX|USER-AGENT|PROCESS-NAME|DEST-PORT|SRC-PORT|IN-PORT|SRC-IP|DEVICE-NAME|MAC-ADDRESS|PROTOCOL|HOSTNAME-TYPE|SUBNET|CELLULAR-RADIO|CELLULAR-CARRIER|AND|OR|NOT|SCRIPT|RULE-SET),[[:space:]]*[^[:space:]]' "$out_file" | head -n 1 || true)
+            fi
+
+            if [ -n "$bad_line" ]; then
+              LAST_FAIL_REASON="语法异常: ${bad_line:0:40}"
+              return 1
             fi
 
             return 0
           }
 
           clean_manual_file() {
-            awk '
-              { sub(/\r$/, "") }
+            tr -d '\r' < "$1" | awk '
               /^[[:space:]]*$/ { blank = blank $0 "\n"; next }
               { printf "%s%s\n", blank, $0; blank = "" }
-            ' "$1"
+            '
           }
 
           apply_exclude() {
@@ -106,7 +133,7 @@ jobs:
             if [ -f "$exclude_file" ] && [ -s "$exclude_file" ]; then
               local clean_ex
               clean_ex=$(mktemp)
-              sed 's/\r//g' "$exclude_file" | grep -v '^[[:space:]]*$' > "$clean_ex" || true
+              tr -d '\r' < "$exclude_file" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -vE '^(#|$)' > "$clean_ex" || true
               if [ -s "$clean_ex" ]; then
                 grep -vFf "$clean_ex" "$input_file" >> "$output_file" || true
               else
@@ -129,10 +156,14 @@ jobs:
             local manual_file="Rules/Manual/${filename_no_ext}.txt"
             local exclude_file="Rules/Manual/${filename_no_ext}.exclude.txt"
 
+            local old_count=0
+            if [ -f "$target_path" ]; then
+              old_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$target_path")
+            fi
+
             local upstream_clean
             upstream_clean=$(mktemp)
 
-            # 校验失败时直接退出函数，保留仓库内原有的 target_path 不覆写
             if ! fetch_and_validate "$source_url" "$upstream_clean" "$rule_mode"; then
               record_failure "$target_name" "$LAST_FAIL_REASON" "$source_url"
               rm -f "$upstream_clean"
@@ -159,8 +190,13 @@ jobs:
             local rule_count
             rule_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$temp_body")
 
+            # 非空与数量波动
             if [ "$rule_count" -eq 0 ]; then
-              record_failure "$target_name" "排除过滤后有效规则数为 0" "$source_url"
+              record_failure "$target_name" "过滤后为空" "$source_url"
+              rm -f "$temp_body"
+              return 0
+            elif [ "$old_count" -gt 20 ] && [ "$rule_count" -lt $((old_count / 2)) ]; then
+              record_failure "$target_name" "规则数骤降(${old_count}->${rule_count})" "$source_url"
               rm -f "$temp_body"
               return 0
             fi
@@ -175,18 +211,17 @@ jobs:
               cat "$temp_body"
             } > "$target_path"
 
-            echo "[OK] $target_name -> $rule_count 条规则"
+            echo "[OK] ${target_name} | HTTP ${LAST_HTTP_CODE} | ${rule_count} 条"
             rm -f "$temp_body"
           }
 
-          # --- 第一部分：常规规则同步 ---
+          # 常规规则
           process_rule "https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/cncidr.txt" "ChinaCIDR.list" "深巷有喵的「ChinaCIDR」规则"
           process_rule "https://ruleset.skk.moe/List/ip/telegram.conf" "Telegram.list" "深巷有喵的「Telegram」规则"
           process_rule "https://raw.githubusercontent.com/EAlyce/conf/refs/heads/main/Rule/OpenAI.list" "AIGC.list" "深巷有喵的「AIGC」规则"
           process_rule "https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/ASN.China.list" "ChinaASN.list" "深巷有喵的「ChinaASN」规则"
           process_rule "https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/ASN.Telegram.list" "TelegramASN.list" "深巷有喵的「TelegramASN」规则"
 
-          # MagicRule 仓库
           process_rule "https://magicrule.pages.dev/data/_shared/artifacts/China_domain-set_beb3d5e7a3bf4d87.list" "China.list" "深巷有喵的「China」规则" "domain-set"
           process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Apple_rules_50be57f093bd1fff.list" "Apple.list" "深巷有喵的「Apple」规则"
           process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Google_rules_0804a8c31c599a1e.list" "Google.list" "深巷有喵的「Google」规则"
@@ -205,14 +240,10 @@ jobs:
           process_rule "https://magicrule.pages.dev/data/_shared/artifacts/PayPal_rules_e33777c2ef792abd.list" "PayPal.list" "深巷有喵的「PayPal」规则"
           process_rule "https://magicrule.pages.dev/data/_shared/artifacts/Whatsapp_rules_a176cc536b62182d.list" "Whatsapp.list" "深巷有喵的「Whatsapp」规则"
           process_rule "https://magicrule.pages.dev/data/_shared/artifacts/GlobalGame_rules_d8c6da812d5e7f0b.list" "Game.list" "深巷有喵的「Game」规则"
-
-          # AMEKIN 仓库
           process_rule "https://raw.githubusercontent.com/AMEKIN/Surge/refs/heads/main/rules/Meta.list" "Meta.list" "深巷有喵的「Meta」规则"
-
-          # LM-Firefly 仓库（新增 Nintendo）
           process_rule "https://raw.githubusercontent.com/LM-Firefly/Rules/refs/heads/master/Game/Nintendo.list" "Nintendo.list" "深巷有喵的「Nintendo」规则"
 
-          # --- 第二部分：Proxy.list 聚合处理 ---
+          # Proxy 聚合
           PROXY_TARGET="Rules/Proxy.list"
           PROXY_EXCLUDE="Rules/Manual/Proxy.exclude.txt"
           PROXY_MANUAL="Rules/Manual/Proxy.txt"
@@ -239,10 +270,10 @@ jobs:
             sub_clean=$(mktemp)
 
             if ! fetch_and_validate "$url" "$sub_clean" "rule-set"; then
-              record_failure "Proxy.list（子源 ${name}）" "$LAST_FAIL_REASON" "$url"
+              record_failure "Proxy.list[${name}]" "$LAST_FAIL_REASON" "$url"
               rm -f "$sub_clean"
               proxy_failed=1
-              break
+              continue
             fi
 
             echo "# ======= $name ========" >> "$proxy_temp"
@@ -251,11 +282,19 @@ jobs:
           done
 
           if [ "$proxy_failed" -eq 0 ]; then
-            sed -i 's/\r//g' "$proxy_temp"
-            awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' "$proxy_temp" > "${proxy_temp}.tmp" && mv "${proxy_temp}.tmp" "$proxy_temp"
+            tr -d '\r' < "$proxy_temp" | awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' > "${proxy_temp}.tmp" && mv "${proxy_temp}.tmp" "$proxy_temp"
             proxy_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$proxy_temp")
 
-            if [ "$proxy_count" -gt 0 ]; then
+            old_proxy_count=0
+            if [ -f "$PROXY_TARGET" ]; then
+              old_proxy_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$PROXY_TARGET")
+            fi
+
+            if [ "$proxy_count" -eq 0 ]; then
+              record_failure "Proxy.list" "过滤后为空" "聚合源"
+            elif [ "$old_proxy_count" -gt 20 ] && [ "$proxy_count" -lt $((old_proxy_count / 2)) ]; then
+              record_failure "Proxy.list" "规则数骤降(${old_proxy_count}->${proxy_count})" "聚合源"
+            else
               {
                 echo "# NAME: 深巷有喵的「Proxy」规则"
                 echo "# AUTHOR: Rabbit-Spec"
@@ -265,26 +304,24 @@ jobs:
                 echo ""
                 cat "$proxy_temp"
               } > "$PROXY_TARGET"
-              echo "[OK] Proxy.list -> $proxy_count 条规则"
-            else
-              record_failure "Proxy.list" "排除过滤后有效规则数为 0" "聚合规则"
+              echo "[OK] Proxy.list | 聚合完成 | ${proxy_count} 条"
             fi
           fi
           rm -f "$proxy_temp"
 
-          # 输出失效摘要供发信步骤读取
           if [ -n "$FAILED_REPORT" ]; then
             echo "has_failed=true" >> "$GITHUB_OUTPUT"
             {
-              echo "failed_report<<EOF"
+              echo "failed_report<<EOF_FAILED_REPORT"
               printf "%b" "$FAILED_REPORT"
-              echo "EOF"
+              echo "EOF_FAILED_REPORT"
             } >> "$GITHUB_OUTPUT"
           else
             echo "has_failed=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Commit and Push Changes
+        id: git_push
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
@@ -296,18 +333,33 @@ jobs:
           fi
 
       - name: Send Alert Email on Upstream Failure
-        if: steps.sync.outputs.has_failed == 'true'
+        if: always() && steps.sync.outputs.has_failed == 'true'
         uses: dawidd6/action-send-mail@v24
         with:
           server_address: ${{ secrets.MAIL_SERVER }}
           server_port: ${{ secrets.MAIL_PORT }}
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
-          subject: "[Surge 规则同步告警] 部分上游规则失效已跳过更新"
+          subject: "[Surge 规则同步告警] 部分上游异常已跳过"
           to: ${{ secrets.MAIL_TO }}
           from: "GitHub Actions <${{ secrets.MAIL_USERNAME }}>"
           body: |
-            仓库 Rabbit-Spec/Surge 在同步上游规则时检测到以下规则源异常，已自动保留原文件未覆写：
+            以下规则源校验未通过，已保留原文件：
 
             ${{ steps.sync.outputs.failed_report }}
-            运行日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      - name: Send Alert Email on Workflow Failure
+        if: failure()
+        uses: dawidd6/action-send-mail@v24
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[Surge 规则同步告警] 工作流执行失败"
+          to: ${{ secrets.MAIL_TO }}
+          from: "GitHub Actions <${{ secrets.MAIL_USERNAME }}>"
+          body: |
+            工作流执行异常中止（规则同步或 Git 推送失败）。
+            日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
