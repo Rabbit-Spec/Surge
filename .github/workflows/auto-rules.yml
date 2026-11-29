@@ -1,5 +1,5 @@
 # Surge 规则同步
-# 版本：1.5.3
+# 版本：1.5.4
 # 日期：2026.11.29
 # 作者：https://github.com/Rabbit-Spec/Surge
 
@@ -145,6 +145,7 @@ jobs:
             fi
           }
 
+          # 单源规则处理
           process_rule() {
             local source_url=$1
             local target_name=$2
@@ -215,21 +216,92 @@ jobs:
             rm -f "$temp_body"
           }
 
+          # 多源聚合处理
+          process_aggregate_rule() {
+            local target_name=$1
+            local display_name=$2
+            shift 2
+            local subs=("$@")
+
+            local target_path="Rules/$target_name"
+            local filename_no_ext="${target_name%.*}"
+            local manual_file="Rules/Manual/${filename_no_ext}.txt"
+            local exclude_file="Rules/Manual/${filename_no_ext}.exclude.txt"
+            local temp_body
+            temp_body=$(mktemp)
+            local agg_failed=0
+
+            if [ -f "$manual_file" ]; then
+              local clean_manual
+              clean_manual=$(clean_manual_file "$manual_file")
+              if [ -n "$clean_manual" ]; then
+                echo "# ======= 手动维护规则 ========" >> "$temp_body"
+                echo "$clean_manual" >> "$temp_body"
+              fi
+            fi
+
+            local sub name repo url sub_clean
+            for sub in "${subs[@]}"; do
+              IFS='|' read -r name repo url <<< "$sub"
+              sub_clean=$(mktemp)
+
+              if ! fetch_and_validate "$url" "$sub_clean"; then
+                record_failure "${target_name}[${name}]" "$LAST_FAIL_REASON" "$url"
+                rm -f "$sub_clean"
+                agg_failed=1
+                continue
+              fi
+
+              echo "# ======= ${name}（${repo}） ========" >> "$temp_body"
+              apply_exclude "$exclude_file" "$sub_clean" "$temp_body"
+              rm -f "$sub_clean"
+            done
+
+            if [ "$agg_failed" -eq 0 ]; then
+              tr -d '\r' < "$temp_body" | awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' > "${temp_body}.tmp" && mv "${temp_body}.tmp" "$temp_body"
+              local rule_count
+              rule_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$temp_body")
+
+              local old_count=0
+              if [ -f "$target_path" ]; then
+                old_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$target_path")
+              fi
+
+              if [ "$rule_count" -eq 0 ]; then
+                record_failure "$target_name" "过滤后为空" "聚合源"
+              elif [ "$old_count" -gt 20 ] && [ "$rule_count" -lt $((old_count / 2)) ]; then
+                record_failure "$target_name" "规则数骤降(${old_count}->${rule_count})" "聚合源"
+              else
+                {
+                  echo "# NAME: $display_name"
+                  echo "# AUTHOR: Rabbit-Spec"
+                  echo "# REPO: https://github.com/Rabbit-Spec/Surge"
+                  echo "# UPDATED: $UPDATE_TIME"
+                  echo "# TOTAL: $rule_count"
+                  echo ""
+                  cat "$temp_body"
+                } > "$target_path"
+                echo "[OK] ${target_name} | 聚合完成 | ${rule_count} 条"
+              fi
+            fi
+            rm -f "$temp_body"
+          }
+
           # 常规规则
           # Loyalsoldier 仓库
           URL_PROXY="https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/direct.txt"
-          process_rule "$URL_PROXY" "ChinaCIDR.list" "深巷有喵的「China」规则" "Loyalsoldier"
-          
+          process_rule "$URL_PROXY" "China.list" "深巷有喵的「China」规则" "Loyalsoldier"
+
           URL_PROXY="https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/cncidr.txt"
           process_rule "$URL_PROXY" "ChinaCIDR.list" "深巷有喵的「ChinaCIDR」规则" "Loyalsoldier"
 
           # Sukka 仓库
           URL_PROXY="https://ruleset.skk.moe/List/ip/telegram.conf"
           process_rule "$URL_PROXY" "Telegram.list" "深巷有喵的「Telegram」规则" "Sukka"
-          
+
           URL_PROXY="https://ruleset.skk.moe/List/ip/lan.conf"
           process_rule "$URL_PROXY" "LAN.list" "深巷有喵的「LAN」规则" "Sukka"
-          
+
           # EAlyce 仓库
           URL_PROXY="https://raw.githubusercontent.com/EAlyce/conf/refs/heads/main/Rule/OpenAI.list"
           process_rule "$URL_PROXY" "AIGC.list" "深巷有喵的「AIGC」规则" "EAlyce"
@@ -247,7 +319,7 @@ jobs:
 
           URL_PROXY="https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/Google.list"
           process_rule "$URL_PROXY" "Google.list" "深巷有喵的「Google」规则" "Matrix-io"
-          
+
           URL_PROXY="https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/Facebook.list"
           process_rule "$URL_PROXY" "Facebook.list" "深巷有喵的「Facebook」规则" "Matrix-io"
 
@@ -284,77 +356,21 @@ jobs:
           URL_PROXY="https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/WhatsApp.list"
           process_rule "$URL_PROXY" "WhatsApp.list" "深巷有喵的「WhatsApp」规则" "Matrix-io"
 
-          URL_PROXY="https://magicrule.pages.dev/data/_shared/artifacts/GlobalGame_rules_d8c6da812d5e7f0b.list"
-          process_rule "$URL_PROXY" "Game.list" "深巷有喵的「Game」规则" "Matrix-io"
-
           # AMEKIN 仓库
           URL_PROXY="https://raw.githubusercontent.com/AMEKIN/Surge/refs/heads/main/rules/Meta.list"
           process_rule "$URL_PROXY" "Meta.list" "深巷有喵的「Meta」规则" "AMEKIN 仓库"
 
           # Proxy 聚合
-          PROXY_TARGET="Rules/Proxy.list"
-          PROXY_EXCLUDE="Rules/Manual/Proxy.exclude.txt"
-          PROXY_MANUAL="Rules/Manual/Proxy.txt"
-          proxy_temp=$(mktemp)
-          proxy_failed=0
-
-          if [ -f "$PROXY_MANUAL" ]; then
-            clean_proxy_manual=$(clean_manual_file "$PROXY_MANUAL")
-            if [ -n "$clean_proxy_manual" ]; then
-              echo "# ======= 手动维护规则 ========" >> "$proxy_temp"
-              echo "$clean_proxy_manual" >> "$proxy_temp"
-            fi
-          fi
-
-          PROXY_SUBS=(
-            "Telegram|Sukka|https://ruleset.skk.moe/List/ip/telegram.conf"
-            "Github|Matrix-io|https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/GitHub.list"
+          process_aggregate_rule "Proxy.list" "深巷有喵的「Proxy」规则" \
+            "Telegram|Sukka|https://ruleset.skk.moe/List/ip/telegram.conf" \
+            "Github|Matrix-io|https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/GitHub.list" \
             "Proxy|Loyalsoldier|https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/proxy.txt"
-          )
 
-          for sub in "${PROXY_SUBS[@]}"; do
-            IFS='|' read -r name repo url <<< "$sub"
-            sub_clean=$(mktemp)
-
-            if ! fetch_and_validate "$url" "$sub_clean"; then
-              record_failure "Proxy.list[${name}]" "$LAST_FAIL_REASON" "$url"
-              rm -f "$sub_clean"
-              proxy_failed=1
-              continue
-            fi
-
-            echo "# ======= ${name}（${repo}） ========" >> "$proxy_temp"
-            apply_exclude "$PROXY_EXCLUDE" "$sub_clean" "$proxy_temp"
-            rm -f "$sub_clean"
-          done
-
-          if [ "$proxy_failed" -eq 0 ]; then
-            tr -d '\r' < "$proxy_temp" | awk '/^#|^[[:space:]]*$/ {print; next} !seen[$0]++' > "${proxy_temp}.tmp" && mv "${proxy_temp}.tmp" "$proxy_temp"
-            proxy_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$proxy_temp")
-
-            old_proxy_count=0
-            if [ -f "$PROXY_TARGET" ]; then
-              old_proxy_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$PROXY_TARGET")
-            fi
-
-            if [ "$proxy_count" -eq 0 ]; then
-              record_failure "Proxy.list" "过滤后为空" "聚合源"
-            elif [ "$old_proxy_count" -gt 20 ] && [ "$proxy_count" -lt $((old_proxy_count / 2)) ]; then
-              record_failure "Proxy.list" "规则数骤降(${old_proxy_count}->${proxy_count})" "聚合源"
-            else
-              {
-                echo "# NAME: 深巷有喵的「Proxy」规则"
-                echo "# AUTHOR: Rabbit-Spec"
-                echo "# REPO: https://github.com/Rabbit-Spec/Surge"
-                echo "# UPDATED: $UPDATE_TIME"
-                echo "# TOTAL: $proxy_count"
-                echo ""
-                cat "$proxy_temp"
-              } > "$PROXY_TARGET"
-              echo "[OK] Proxy.list | 聚合完成 | ${proxy_count} 条"
-            fi
-          fi
-          rm -f "$proxy_temp"
+          # Game 聚合
+          process_aggregate_rule "Game.list" "深巷有喵的「Game」规则" \
+            "PlayStation|LM-Firefly|https://raw.githubusercontent.com/LM-Firefly/Rules/refs/heads/master/Game/PlayStation.list" \
+            "Nintendo|LM-Firefly|https://raw.githubusercontent.com/LM-Firefly/Rules/refs/heads/master/Game/Nintendo.list" \
+            "Xbox|LM-Firefly|https://raw.githubusercontent.com/LM-Firefly/Rules/refs/heads/master/Game/Xbox.list"
 
           if [ -n "$FAILED_REPORT" ]; then
             echo "has_failed=true" >> "$GITHUB_OUTPUT"
