@@ -157,6 +157,11 @@ jobs:
             local manual_file="Rules/Manual/${filename_no_ext}.txt"
             local exclude_file="Rules/Manual/${filename_no_ext}.exclude.txt"
 
+            local old_count=0
+            if [ -f "$target_path" ]; then
+              old_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$target_path")
+            fi
+
             local upstream_clean
             upstream_clean=$(mktemp)
 
@@ -186,9 +191,13 @@ jobs:
             local rule_count
             rule_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$temp_body")
 
-            # 非空校验
+            # 非空与数量波动
             if [ "$rule_count" -eq 0 ]; then
               record_failure "$target_name" "过滤后为空" "$source_url"
+              rm -f "$temp_body"
+              return 0
+            elif [ "$old_count" -gt 20 ] && [ "$rule_count" -lt $((old_count / 2)) ]; then
+              record_failure "$target_name" "规则数骤降(${old_count}->${rule_count})" "$source_url"
               rm -f "$temp_body"
               return 0
             fi
@@ -253,8 +262,15 @@ jobs:
               local rule_count
               rule_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$temp_body")
 
+              local old_count=0
+              if [ -f "$target_path" ]; then
+                old_count=$(awk '!/^#/ && !/^[[:space:]]*$/ {c++} END {print c+0}' "$target_path")
+              fi
+
               if [ "$rule_count" -eq 0 ]; then
                 record_failure "$target_name" "过滤后为空" "聚合源"
+              elif [ "$old_count" -gt 20 ] && [ "$rule_count" -lt $((old_count / 2)) ]; then
+                record_failure "$target_name" "规则数骤降(${old_count}->${rule_count})" "聚合源"
               else
                 {
                   echo "# NAME: $display_name"
