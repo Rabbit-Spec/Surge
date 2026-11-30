@@ -1,7 +1,7 @@
 /**
  * Sub-Sync
  * 更新日期：2026.11.30
- * 版本：0.0.6
+ * 版本：0.0.7
  * 同步单个机场的节点与 DoH/Host 模块
  * 不覆盖主配置 dns-server；若上游无加密 DNS，自动略过 [General] 仅保留 [Host]
  */
@@ -12,12 +12,29 @@ const enableDoh = (parts[1] || 'true').trim().toLowerCase() !== 'false';
 const mergeMode = (parts[2] || 'override').trim().toLowerCase(); // override | append | insert
 
 const CACHE_KEY = 'SubSync_Cache';
+const ERROR_KEY = 'SubSync_LastError';
 const reqUrl = ($request && $request.url) || '';
 const isNodesReq = /\/nodes\.list$/i.test(reqUrl);
+
+function recordError(reason) {
+  $persistentStore.write(
+    JSON.stringify({
+      reason,
+      at: formatBeijingTime(),
+      ts: Date.now(),
+    }),
+    ERROR_KEY
+  );
+}
+
+function clearError() {
+  $persistentStore.write(null, ERROR_KEY);
+}
 
 function reply(status, body) {
   if (status >= 400) {
     console.log(`HTTP ${status}: ${body}`);
+    recordError(body);
   }
   $done({
     response: {
@@ -69,7 +86,7 @@ function extractSection(text, sectionName) {
 
 async function fetchAndStoreSubscription(url) {
   if (!/^https?:\/\//i.test(url)) {
-    return { ok: false, status: 400, error: '未配置有效的订阅 URL，请在 Sub-Sync 模块参数中填写 url' };
+    return { ok: false, status: 400, error: '未配置有效订阅 URL，请在模块参数中填写 url' };
   }
 
   console.log(`开始直连请求机场订阅 (${isNodesReq ? '节点更新' : '模块冷启动/变更拉取'})...`);
@@ -82,9 +99,14 @@ async function fetchAndStoreSubscription(url) {
       ? res.error
       : !raw.trim()
       ? '返回内容为空'
-      : '返回了HTML网页';
+      : '返回了 HTML 网页（请检查订阅开关）';
     const preview = raw.slice(0, 150).replace(/\n/g, ' ');
-    return { ok: false, status: 502, error: `订阅拉取失败 (${reason}) | 预览: ${preview}` };
+    return {
+      ok: false,
+      status: 502,
+      shortError: reason,
+      error: `订阅拉取失败 (${reason}) | 预览: ${preview}`,
+    };
   }
 
   const hasGeneral = /^\[General\]/im.test(raw);
@@ -154,7 +176,12 @@ async function fetchAndStoreSubscription(url) {
 
   if (!hasGeneral && !nodeLines.length) {
     const preview = raw.slice(0, 150).replace(/\n/g, ' ');
-    return { ok: false, status: 502, error: `未识别到有效的 Surge 配置或节点 | 预览: ${preview}` };
+    return {
+      ok: false,
+      status: 502,
+      shortError: '未识别到有效配置或节点',
+      error: `未识别到有效的 Surge 配置或节点 | 预览: ${preview}`,
+    };
   }
 
   const dedupDoh = [...new Set(encDnsServers)];
@@ -166,8 +193,10 @@ async function fetchAndStoreSubscription(url) {
     encDnsServers: dedupDoh,
     hosts: dedupHosts,
     updatedAt: formatBeijingTime(),
+    updatedTs: Date.now(),
   };
   $persistentStore.write(JSON.stringify(cachePayload), CACHE_KEY);
+  clearError();
 
   const renameNote = renamedCount > 0 ? ` (含 ${renamedCount} 个重名节点自动编号)` : '';
   console.log(`订阅拉取成功: 提取节点 ${nodeLines.length} 个${renameNote} | 写入缓存: DoH ${dedupDoh.length} 条, Host ${dedupHosts.length} 条`);
@@ -180,9 +209,11 @@ async function fetchAndStoreSubscription(url) {
   if (isNodesReq) {
     const result = await fetchAndStoreSubscription(subUrl);
     if (!result.ok) {
+      recordError(result.shortError || result.error);
       return reply(result.status, result.error);
     }
     if (!result.nodeLines.length) {
+      recordError('未提取到任何有效节点');
       return reply(502, `未提取到任何有效节点，已保留本地缓存 | 预览: ${result.rawPreview}`);
     }
     console.log(`节点列表输出完成: 共返回 ${result.nodeLines.length} 个节点`);
@@ -208,6 +239,7 @@ async function fetchAndStoreSubscription(url) {
   if (!cacheData) {
     const result = await fetchAndStoreSubscription(subUrl);
     if (!result.ok) {
+      recordError(result.shortError || result.error);
       return reply(result.status, result.error);
     }
     cacheData = result.cache;
