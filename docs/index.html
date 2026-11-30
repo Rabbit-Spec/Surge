@@ -2,281 +2,188 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Rabbit-Spec Surge 部署</title>
   <style>
     :root {
-      --bg: #090b10;
-      --card: rgba(22, 26, 35, 0.72);
-      --card-hover: rgba(28, 33, 45, 0.85);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-glow: rgba(59, 130, 246, 0.45);
-      --success: #10b981;
-      --border: rgba(255, 255, 255, 0.08);
-      --spring: cubic-bezier(0.22, 1, 0.36, 1);
-      --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --bg: #000000;
+      --surface: #1c1c1e;
+      --surface-elevated: #2c2c2e;
+      --segmented-bg: #1c1c1e;
+      --segmented-thumb: #3a3a3c;
+      --text-primary: #f5f5f7;
+      --text-secondary: #86868b;
+      --text-tertiary: #6e6e73;
+      --blue: #0a84ff;
+      --blue-pressed: #0071e3;
+      --green: #30d158;
+      --separator: rgba(255, 255, 255, 0.08);
+      --hairline: rgba(255, 255, 255, 0.12);
+      /* SwiftUI 无过冲物理弹簧曲线 */
+      --spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+      --spring-smooth: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
 
     body {
       margin: 0;
-      padding: 36px 16px 64px;
+      padding: 44px 18px 72px;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
       background-color: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      min-height: 100vh;
-      overflow-x: hidden;
-      position: relative;
+      color: var(--text-primary);
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
-    /* 背景网格与动态流光 */
-    .bg-grid {
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-      background-size: 36px 36px;
-      mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%);
-      pointer-events: none;
-      z-index: -2;
-    }
-
-    .orb {
-      position: fixed;
-      border-radius: 50%;
-      filter: blur(80px);
-      pointer-events: none;
-      z-index: -1;
-      opacity: 0.42;
-      will-change: transform;
-    }
-
-    .orb-1 {
-      width: 380px;
-      height: 380px;
-      background: radial-gradient(circle, #2563eb 0%, transparent 70%);
-      top: -110px;
-      left: calc(50% - 280px);
-      animation: floatOrb1 16s ease-in-out infinite alternate;
-    }
-
-    .orb-2 {
-      width: 320px;
-      height: 320px;
-      background: radial-gradient(circle, #06b6d4 0%, transparent 70%);
-      top: 180px;
-      right: calc(50% - 260px);
-      animation: floatOrb2 20s ease-in-out infinite alternate;
-    }
-
-    @keyframes floatOrb1 {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      100% { transform: translate3d(45px, 35px, 0) scale(1.12); }
-    }
-
-    @keyframes floatOrb2 {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      100% { transform: translate3d(-40px, -30px, 0) scale(1.08); }
-    }
-
-    /* 主容器与入场交错动画 */
     .wrap {
-      max-width: 560px;
+      max-width: 520px;
       margin: 0 auto;
     }
 
-    .reveal {
+    /* 轻量级原生入场动画（仅作用于位移与透明度，不被任何状态类覆盖） */
+    .stagger {
       opacity: 0;
-      transform: translateY(18px);
-      animation: fadeUp 0.65s var(--spring) forwards;
+      transform: translateY(10px);
+      animation: appleEnter 0.55s var(--spring-smooth) forwards;
     }
 
-    .delay-1 { animation-delay: 0.06s; }
-    .delay-2 { animation-delay: 0.13s; }
-    .delay-3 { animation-delay: 0.20s; }
-    .delay-4 { animation-delay: 0.27s; }
-    .delay-5 { animation-delay: 0.34s; }
+    .s-1 { animation-delay: 0.03s; }
+    .s-2 { animation-delay: 0.08s; }
+    .s-3 { animation-delay: 0.13s; }
+    .s-4 { animation-delay: 0.18s; }
+    .s-5 { animation-delay: 0.23s; }
 
-    @keyframes fadeUp {
+    @keyframes appleEnter {
       to {
         opacity: 1;
         transform: translateY(0);
       }
     }
 
-    /* 头部标题与进度条 */
+    /* 顶部标题区 */
     .header {
-      margin-bottom: 22px;
+      margin-bottom: 24px;
     }
 
-    .badge {
-      display: inline-flex;
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--blue);
+      margin-bottom: 6px;
+      display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: #93c5fd;
-      background: rgba(59, 130, 246, 0.12);
-      border: 1px solid rgba(59, 130, 246, 0.25);
-      padding: 3px 10px;
-      border-radius: 999px;
-      margin-bottom: 10px;
-    }
-
-    .badge-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #3b82f6;
-      box-shadow: 0 0 8px #3b82f6;
-      animation: pulseDot 2.2s ease-in-out infinite;
-    }
-
-    @keyframes pulseDot {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.8); }
     }
 
     h1 {
-      font-size: 24px;
+      font-size: 26px;
       font-weight: 700;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       margin: 0 0 6px;
-      background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: var(--text-primary);
     }
 
     .sub {
-      color: var(--muted);
-      font-size: 13.5px;
-      margin: 0 0 14px;
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin: 0 0 16px;
+      letter-spacing: -0.01em;
     }
 
-    .progress-track {
+    /* 极简进度条 */
+    .progress-bar {
       width: 100%;
-      height: 3px;
-      background: rgba(255, 255, 255, 0.07);
-      border-radius: 999px;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #3b82f6, #06b6d4);
-      border-radius: 999px;
-      transition: width 0.5s var(--spring);
-      box-shadow: 0 0 10px rgba(59, 130, 246, 0.6);
+      background: var(--blue);
+      border-radius: 2px;
+      transition: width 0.45s var(--spring-snappy);
     }
 
-    /* 阻尼滑动切换栏 */
-    .switch-bar {
+    /* macOS 原生分段控制器 (Segmented Control) */
+    .segmented {
       position: relative;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      padding: 4px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: rgba(15, 18, 25, 0.8);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      margin-bottom: 18px;
+      padding: 3px;
+      background: var(--segmented-bg);
+      border-radius: 10px;
+      border: 0.5px solid var(--separator);
+      margin-bottom: 20px;
+      user-select: none;
     }
 
-    .switch-glider {
+    .segmented-thumb {
       position: absolute;
-      top: 4px;
-      left: 4px;
-      width: calc(50% - 4px);
-      height: calc(100% - 8px);
-      border-radius: 9px;
-      background: linear-gradient(180deg, rgba(59, 130, 246, 0.28) 0%, rgba(59, 130, 246, 0.14) 100%);
-      border: 1px solid rgba(59, 130, 246, 0.45);
-      box-shadow: 0 2px 12px rgba(59, 130, 246, 0.2);
-      transition: transform 0.38s var(--bounce);
+      top: 3px;
+      left: 3px;
+      width: calc(50% - 3px);
+      height: calc(100% - 6px);
+      background: var(--segmented-thumb);
+      border-radius: 7.5px;
+      border: 0.5px solid var(--hairline);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(0, 0, 0, 0.2);
+      transition: transform 0.34s var(--spring-snappy);
       pointer-events: none;
     }
 
-    .switch-bar[data-mode="cdn"] .switch-glider {
+    .segmented[data-mode="cdn"] .segmented-thumb {
       transform: translateX(100%);
     }
 
-    .switch-btn {
+    .seg-btn {
       position: relative;
       z-index: 1;
-      padding: 8px 10px;
       border: none;
       background: transparent;
-      color: var(--muted);
-      cursor: pointer;
+      color: var(--text-secondary);
+      font-family: inherit;
       font-size: 13px;
       font-weight: 500;
-      transition: color 0.25s ease;
+      padding: 7px 10px;
+      border-radius: 7.5px;
+      cursor: pointer;
+      transition: color 0.22s ease, transform 0.16s var(--spring-snappy);
     }
 
-    .switch-btn.active {
-      color: #ffffff;
+    .seg-btn:active {
+      transform: scale(0.97);
+    }
+
+    .seg-btn.active {
+      color: var(--text-primary);
       font-weight: 600;
     }
 
-    /* 毛玻璃聚光灯卡片 */
+    /* Apple 风格卡片 */
     .card {
-      position: relative;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      background: var(--surface);
+      border: 0.5px solid var(--separator);
+      border-radius: 16px;
       padding: 18px;
-      margin-bottom: 14px;
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      overflow: hidden;
-      transition: transform 0.3s var(--spring), border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
-    }
-
-    .card::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(
-        320px circle at var(--mouse-x, -200px) var(--mouse-y, -200px),
-        rgba(59, 130, 246, 0.14),
-        transparent 65%
-      );
-      opacity: 0;
-      transition: opacity 0.35s ease;
-      pointer-events: none;
+      margin-bottom: 12px;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
     }
 
     .card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(255, 255, 255, 0.16);
-      background: var(--card-hover);
-      box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.55);
+      background: #212124;
+      border-color: var(--hairline);
     }
 
-    .card:hover::before {
-      opacity: 1;
-    }
-
-    .card.source-flash {
-      animation: cardFlash 0.45s var(--spring);
-    }
-
-    @keyframes cardFlash {
-      0% { border-color: rgba(59, 130, 246, 0.65); }
-      100% { border-color: var(--border); }
-    }
-
-    .step-header {
+    .step-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -285,162 +192,147 @@
     }
 
     .step-title {
+      font-size: 15.5px;
       font-weight: 600;
-      font-size: 15px;
+      letter-spacing: -0.015em;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
+      color: var(--text-primary);
     }
 
-    .step-num {
+    .step-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 20px;
-      height: 20px;
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      transition: background-color 0.3s var(--spring-snappy), color 0.3s ease, transform 0.3s var(--spring-snappy);
+    }
+
+    .card.done .step-badge {
+      background: var(--green);
+      color: #000000;
+      transform: scale(1.04);
+    }
+
+    .source-tag {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 2px 8px;
       border-radius: 6px;
-      font-size: 11px;
-      font-weight: 700;
-      background: rgba(59, 130, 246, 0.18);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.3);
-      transition: all 0.3s var(--bounce);
+      transition: opacity 0.22s ease, transform 0.22s var(--spring-snappy), color 0.22s ease;
     }
 
-    .card.done .step-num {
-      background: rgba(16, 185, 129, 0.2);
-      color: #34d399;
-      border-color: rgba(16, 185, 129, 0.45);
-      transform: scale(1.08);
-    }
-
-    .step-status {
-      font-size: 11px;
-      color: #34d399;
+    .source-tag.switching {
       opacity: 0;
-      transform: translateX(6px);
-      transition: all 0.3s var(--spring);
-    }
-
-    .card.done .step-status {
-      opacity: 1;
-      transform: translateX(0);
+      transform: translateY(-2px);
     }
 
     .step-desc {
-      font-size: 13px;
-      color: var(--muted);
+      font-size: 13.5px;
+      color: var(--text-secondary);
       margin-bottom: 14px;
+      letter-spacing: -0.005em;
     }
 
     .step-desc code, .note code {
-      color: #e2e8f0;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      padding: 1px 5px;
-      border-radius: 5px;
       font-family: "SF Mono", ui-monospace, Menlo, monospace;
       font-size: 12px;
+      color: #d1d1d6;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 1px 5px;
+      border-radius: 5px;
     }
 
-    /* 操作按钮组 */
-    .btn-row {
+    /* 主按钮与辅助复制按钮 */
+    .actions {
       display: flex;
       gap: 8px;
     }
 
-    .btn {
-      position: relative;
+    .btn-primary {
       flex: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      padding: 10px 14px;
+      height: 40px;
+      padding: 0 16px;
       border-radius: 10px;
-      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-      color: #fff;
+      background: var(--blue);
+      color: #ffffff;
       text-decoration: none;
-      font-weight: 600;
       font-size: 14px;
-      overflow: hidden;
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-      transition: transform 0.2s var(--bounce), box-shadow 0.25s ease, filter 0.2s ease;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      transition: background-color 0.2s ease, transform 0.18s var(--spring-snappy);
+      user-select: none;
     }
 
-    .btn::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: -120%;
-      width: 60%;
-      height: 100%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
-      transform: skewX(-20deg);
-      transition: left 0.65s ease;
-      pointer-events: none;
+    .btn-primary:hover {
+      background: #1a8cff;
     }
 
-    .btn:hover {
-      filter: brightness(1.06);
-      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    .btn-primary:active {
+      background: var(--blue-pressed);
+      transform: scale(0.975);
     }
 
-    .btn:hover::after {
-      left: 160%;
-    }
-
-    .btn:active {
-      transform: scale(0.97);
-    }
-
-    .copy-btn {
-      width: 42px;
+    .btn-copy {
+      width: 40px;
+      height: 40px;
       flex-shrink: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       border-radius: 10px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--muted);
+      border: 0.5px solid var(--separator);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
       cursor: pointer;
-      transition: all 0.25s var(--bounce);
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.18s var(--spring-snappy);
     }
 
-    .copy-btn:hover {
-      color: #fff;
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.18);
+    .btn-copy:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
     }
 
-    .copy-btn:active {
-      transform: scale(0.92);
+    .btn-copy:active {
+      transform: scale(0.94);
     }
 
-    .copy-btn.copied {
-      color: #34d399;
-      border-color: rgba(16, 185, 129, 0.45);
-      background: rgba(16, 185, 129, 0.12);
+    .btn-copy.copied {
+      color: var(--green);
+      background: rgba(48, 209, 88, 0.14);
+      border-color: rgba(48, 209, 88, 0.3);
     }
 
-    /* 底部说明卡片 */
+    /* 底部指引区块 */
     .note {
-      background: rgba(18, 21, 29, 0.6);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 15px 16px;
-      font-size: 12.5px;
-      color: var(--muted);
+      background: rgba(28, 28, 30, 0.65);
+      border: 0.5px solid var(--separator);
+      border-radius: 16px;
+      padding: 16px 18px;
       margin-top: 16px;
-      line-height: 1.75;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.7;
     }
 
     .note-title {
-      color: #e2e8f0;
-      font-weight: 600;
-      margin-bottom: 4px;
       display: block;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+      font-size: 13.5px;
     }
 
     .note ol {
@@ -448,30 +340,35 @@
       padding-left: 18px;
     }
 
-    /* 底部浮动 Toast */
-    .toast {
+    .note-foot {
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    /* Apple HUD 风格底部提示胶囊 */
+    .hud {
       position: fixed;
-      bottom: 24px;
+      bottom: max(24px, env(safe-area-inset-bottom));
       left: 50%;
-      transform: translate(-50%, 24px) scale(0.95);
-      background: rgba(24, 29, 40, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      color: #f8fafc;
+      transform: translate(-50%, 16px) scale(0.96);
+      background: rgba(44, 44, 46, 0.85);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 0.5px solid var(--hairline);
+      color: var(--text-primary);
       font-size: 13px;
       font-weight: 500;
       padding: 9px 16px;
       border-radius: 999px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.25s ease, transform 0.35s var(--bounce);
-      z-index: 50;
+      transition: opacity 0.25s ease, transform 0.36s var(--spring-snappy);
+      z-index: 100;
       white-space: nowrap;
     }
 
-    .toast.show {
+    .hud.show {
       opacity: 1;
       transform: translate(-50%, 0) scale(1);
     }
@@ -479,77 +376,72 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
       }
-      .reveal { opacity: 1; transform: none; }
+      .stagger { opacity: 1; transform: none; }
     }
   </style>
 </head>
 <body>
-  <div class="bg-grid"></div>
-  <div class="orb orb-1"></div>
-  <div class="orb orb-2"></div>
-
   <div class="wrap">
-    <div class="header reveal">
-      <div class="badge"><span class="badge-dot"></span>LOCAL DIRECT SYNC</div>
+    <header class="header stagger">
+      <div class="eyebrow">LOCAL DIRECT SYNC</div>
       <h1>Rabbit-Spec Surge 一键部署</h1>
       <p class="sub">按顺序点击以下 3 步，订阅全程在本机直连拉取，不经过第三方服务器。</p>
-      <div class="progress-track">
+      <div class="progress-bar">
         <div class="progress-fill" id="progress-fill"></div>
       </div>
+    </header>
+
+    <div class="segmented stagger s-1" id="segmented" data-mode="raw" role="tablist">
+      <div class="segmented-thumb"></div>
+      <button class="seg-btn active" id="src-raw" type="button" onclick="setSource('raw', true)">GitHub Raw（实时最新）</button>
+      <button class="seg-btn" id="src-cdn" type="button" onclick="setSource('cdn', true)">jsDelivr 加速（大陆冷启动）</button>
     </div>
 
-    <div class="switch-bar reveal delay-1" id="switch-bar" data-mode="raw">
-      <div class="switch-glider"></div>
-      <button class="switch-btn active" id="src-raw" onclick="setSource('raw')">GitHub Raw（实时最新）</button>
-      <button class="switch-btn" id="src-cdn" onclick="setSource('cdn')">jsDelivr 加速（大陆冷启动）</button>
-    </div>
-
-    <div class="card reveal delay-2" id="card-1">
-      <div class="step-header">
-        <div class="step-title"><span class="step-num" id="num-1">1</span>导入主配置并启动 Surge</div>
-        <span class="step-status">已触发</span>
+    <section class="card stagger s-2" id="card-1">
+      <div class="step-top">
+        <div class="step-title"><span class="step-badge" id="badge-1">1</span>导入主配置并启动 Surge</div>
+        <span class="source-tag" id="tag-1">GitHub Raw</span>
       </div>
       <div class="step-desc">导入 <code>Surge_EN.conf</code> 后，在 Surge 中选中该配置并启动。</div>
-      <div class="btn-row">
-        <a class="btn" id="btn-config" href="#" onclick="markDone(1, '正在唤起 Surge 导入主配置...')">一键导入主配置</a>
-        <button class="copy-btn" type="button" title="复制配置文件链接" onclick="copyRawUrl('config', this)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <div class="actions">
+        <a class="btn-primary" id="btn-config" href="#" onclick="markDone(1, '正在唤起 Surge 导入主配置')">一键导入主配置</a>
+        <button class="btn-copy" type="button" title="复制配置文件链接" onclick="copyRawUrl('config', this)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
-    </div>
+    </section>
 
-    <div class="card reveal delay-3" id="card-2">
-      <div class="step-header">
-        <div class="step-title"><span class="step-num" id="num-2">2</span>安装 Sub-Sync 订阅同步引擎</div>
-        <span class="step-status">已触发</span>
+    <section class="card stagger s-3" id="card-2">
+      <div class="step-top">
+        <div class="step-title"><span class="step-badge" id="badge-2">2</span>安装 Sub-Sync 订阅同步引擎</div>
+        <span class="source-tag" id="tag-2">GitHub Raw</span>
       </div>
       <div class="step-desc">安装后开启模块，在参数 <code>url</code> 中粘贴机场的 Surge 托管链接（并临时开启机场后台订阅开关）。</div>
-      <div class="btn-row">
-        <a class="btn" id="btn-mod-a" href="#" onclick="markDone(2, '正在唤起 Surge 安装同步引擎...')">一键安装 Sub-Sync 引擎</a>
-        <button class="copy-btn" type="button" title="复制模块 A 链接" onclick="copyRawUrl('modA', this)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <div class="actions">
+        <a class="btn-primary" id="btn-mod-a" href="#" onclick="markDone(2, '正在唤起 Surge 安装同步引擎')">一键安装 Sub-Sync 引擎</a>
+        <button class="btn-copy" type="button" title="复制模块 A 链接" onclick="copyRawUrl('modA', this)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
-    </div>
+    </section>
 
-    <div class="card reveal delay-4" id="card-3">
-      <div class="step-header">
-        <div class="step-title"><span class="step-num" id="num-3">3</span>安装 DoH &amp; Host 同步模块</div>
-        <span class="step-status">已触发</span>
+    <section class="card stagger s-4" id="card-3">
+      <div class="step-top">
+        <div class="step-title"><span class="step-badge" id="badge-3">3</span>安装 DoH &amp; Host 同步模块</div>
+        <span class="source-tag">本机拦截生成</span>
       </div>
       <div class="step-desc">优先读取本地同步缓存（无缓存时自动直连拉取），仅注入 <code>encrypted-dns-server</code> 与 <code>[Host]</code>，不覆盖主配置 <code>dns-server</code>。</div>
-      <div class="btn-row">
-        <a class="btn" id="btn-mod-b" href="surge:///install-module?url=http%3A%2F%2Fsub.sync%2Fmodule.sgmodule" onclick="markDone(3, '正在唤起 Surge 安装 DoH & Host 模块...')">一键安装 DoH &amp; Host 模块</a>
-        <button class="copy-btn" type="button" title="复制模块 B 链接" onclick="copyRawUrl('modB', this)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <div class="actions">
+        <a class="btn-primary" id="btn-mod-b" href="surge:///install-module?url=http%3A%2F%2Fsub.sync%2Fmodule.sgmodule" onclick="markDone(3, '正在唤起 Surge 安装 DoH & Host 模块')">一键安装 DoH &amp; Host 模块</a>
+        <button class="btn-copy" type="button" title="复制模块 B 链接" onclick="copyRawUrl('modB', this)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
-    </div>
+    </section>
 
-    <div class="note reveal delay-5">
+    <footer class="note stagger s-5">
       <span class="note-title">日常手动更新流程</span>
       <ol>
         <li>临时开启机场后台订阅开关；</li>
@@ -557,11 +449,11 @@
         <li>立即关闭机场后台订阅开关；</li>
         <li>在 <strong>模块</strong> 列表中点击更新 <code>Sub-Sync DoH &amp; Host</code>（直接读取本地缓存生效）。</li>
       </ol>
-      <span style="opacity: 0.72;">适用环境：Surge iOS / Surge Mac 6.7.0+。</span>
-    </div>
+      <div class="note-foot">适用环境：Surge iOS / Surge Mac 6.7.0+</div>
+    </footer>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="hud" id="hud"></div>
 
   <script>
     const BASES = {
@@ -574,17 +466,17 @@
 
     let currentMode = 'raw';
     const completedSteps = new Set();
-    let toastTimer = null;
+    let hudTimer = null;
 
-    const COPY_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-    const CHECK_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+    const COPY_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    function showHud(text) {
+      const hud = document.getElementById('hud');
+      hud.textContent = text;
+      hud.classList.add('show');
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(() => hud.classList.remove('show'), 2200);
     }
 
     function setSource(mode, notify = false) {
@@ -593,65 +485,57 @@
       document.getElementById('btn-config').href = 'surge:///install-config?url=' + encodeURIComponent(base + CONFIG_PATH);
       document.getElementById('btn-mod-a').href = 'surge:///install-module?url=' + encodeURIComponent(base + MOD_A_PATH);
 
-      document.getElementById('switch-bar').setAttribute('data-mode', mode);
+      document.getElementById('segmented').setAttribute('data-mode', mode);
       document.getElementById('src-raw').classList.toggle('active', mode === 'raw');
       document.getElementById('src-cdn').classList.toggle('active', mode === 'cdn');
 
+      const label = mode === 'raw' ? 'GitHub Raw' : 'jsDelivr CDN';
+      const tags = [document.getElementById('tag-1'), document.getElementById('tag-2')];
+
       if (notify) {
-        ['card-1', 'card-2'].forEach(id => {
-          const card = document.getElementById(id);
-          card.classList.remove('source-flash');
-          void card.offsetWidth;
-          card.classList.add('source-flash');
-        });
-        showToast(mode === 'raw' ? '已切换至 GitHub Raw 实时源' : '已切换至 jsDelivr 加速源');
+        tags.forEach(tag => tag.classList.add('switching'));
+        setTimeout(() => {
+          tags.forEach(tag => {
+            tag.textContent = label;
+            tag.classList.remove('switching');
+          });
+        }, 140);
+        showHud(mode === 'raw' ? '已切换至 GitHub Raw 实时源' : '已切换至 jsDelivr 加速源');
+      } else {
+        tags.forEach(tag => (tag.textContent = label));
       }
     }
 
     function markDone(step, msg) {
       completedSteps.add(step);
       const card = document.getElementById('card-' + step);
-      const num = document.getElementById('num-' + step);
+      const badge = document.getElementById('badge-' + step);
       card.classList.add('done');
-      num.textContent = '✓';
+      badge.textContent = '✓';
       document.getElementById('progress-fill').style.width = (completedSteps.size / 3) * 100 + '%';
-      showToast(msg);
+      showHud(msg);
     }
 
     async function copyRawUrl(type, btn) {
       const base = BASES[currentMode];
-      const urlMap = {
+      const map = {
         config: base + CONFIG_PATH,
         modA: base + MOD_A_PATH,
         modB: 'http://sub.sync/module.sgmodule'
       };
-      const targetUrl = urlMap[type];
       try {
-        await navigator.clipboard.writeText(targetUrl);
+        await navigator.clipboard.writeText(map[type]);
         btn.classList.add('copied');
-        btn.innerHTML = CHECK_ICON;
-        showToast('已复制原始链接，可直接在 Surge 中粘贴');
+        btn.innerHTML = CHECK_SVG;
+        showHud('已复制原始链接');
         setTimeout(() => {
           btn.classList.remove('copied');
-          btn.innerHTML = COPY_ICON;
-        }, 1600);
+          btn.innerHTML = COPY_SVG;
+        }, 1500);
       } catch (e) {
-        showToast('复制失败，请长按主按钮复制链接');
+        showHud('复制失败，请长按主按钮复制');
       }
     }
-
-    // 卡片鼠标聚光灯追踪
-    document.querySelectorAll('.card').forEach(card => {
-      card.addEventListener('mousemove', e => {
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty('--mouse-x', (e.clientX - rect.left) + 'px');
-        card.style.setProperty('--mouse-y', (e.clientY - rect.top) + 'px');
-      });
-    });
-
-    // 重写点击事件以触发切换提示
-    document.getElementById('src-raw').onclick = () => setSource('raw', true);
-    document.getElementById('src-cdn').onclick = () => setSource('cdn', true);
 
     setSource('raw', false);
   </script>
