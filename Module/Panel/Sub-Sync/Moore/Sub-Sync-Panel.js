@@ -1,30 +1,19 @@
 /**
  * Sub-Sync Panel
  * 展示：缓存状态、节点数量、DoH/Host 条目数、最后同步时间
- * 点击按钮时通过 /v1/external_resources 触发 http://sub.sync/nodes.list 更新并轮询等待落盘
+ * 点击按钮时直连拉取订阅并更新本地缓存（SubSync_Cache）
  */
 const CACHE_KEY = 'SubSync_Cache';
 const ERROR_KEY = 'SubSync_LastError';
-const TARGET_NODES_URL = 'http://sub.sync/nodes.list';
 
 const rawArg = typeof $argument === 'string' ? $argument : '';
 const subUrl = (rawArg.split('|||')[0] || '').trim();
 const isValidUrl = /^https?:\/\//i.test(subUrl);
 const isButtonTrigger = typeof $trigger !== 'undefined' && $trigger === 'button';
 
-function httpApi(method, path, body = null) {
-  return new Promise(resolve => {
-    if (typeof $httpAPI !== 'function') {
-      return resolve({ ok: false, error: '$httpAPI 不可用' });
-    }
-    $httpAPI(method, path, body, res => {
-      resolve({ ok: true, data: res });
-    });
-  });
-}
-
-function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+function formatBeijingTime() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  return d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC+8';
 }
 
 function readJsonStore(key) {
@@ -37,65 +26,135 @@ function readJsonStore(key) {
   }
 }
 
-async function refreshNodesResource() {
+function fetchUrl(url) {
+  return new Promise(resolve => {
+    $httpClient.get(
+      {
+        url,
+        policy: 'DIRECT',
+        headers: { 'User-Agent': 'Surge iOS/3350' },
+        timeout: 15,
+      },
+      (error, response, data) => {
+        if (error || !response || response.status !== 200) {
+          resolve({ ok: false, error: error || `HTTP ${response ? response.status : '000'}` });
+        } else {
+          resolve({ ok: true, data: String(data || '') });
+        }
+      }
+    );
+  });
+}
+
+function extractSection(text, sectionName) {
+  const regex = new RegExp(`^\\[${sectionName}\\](?:\\s*(?:#|\\/\\/|;).*)?$`, 'im');
+  const match = regex.exec(text);
+  if (!match) return [];
+  const start = match.index + match[0].length;
+  const rest = text.slice(start);
+  const nextSection = /^\[[^\]]+\](?:\s*(?:#|\/\/|;).*)?$/m.exec(rest);
+  const body = nextSection ? rest.slice(0, nextSection.index) : rest;
+  return body
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line && !/^(#|\/\/|;)/.test(line));
+}
+
+async function syncSubscriptionDirectly(url) {
   if (!isValidUrl) {
     return { ok: false, message: '未填写订阅链接，请在模块参数中设置 url' };
   }
 
-  const listRes = await httpApi('GET', '/v1/external_resources');
-  if (!listRes.ok || !listRes.data || !Array.isArray(listRes.data.defines)) {
-    return { ok: false, message: '无法读取外部资源列表' };
+  const res = await fetchUrl(url);
+  const raw = res.ok ? res.data.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : '';
+  const isHtml = /<html|<!doctype/i.test(raw);
+
+  if (!res.ok || !raw.trim() || isHtml) {
+    const reason = !res.ok
+      ? res.error
+      : !raw.trim()
+      ? '返回内容为空'
+      : '返回了 HTML 网页（请检查订阅开关）';
+    return { ok: false, message: reason };
   }
 
-  const matched = listRes.data.defines.find(item => (item && item.path) === TARGET_NODES_URL);
-  if (!matched || !matched.key) {
-    return { ok: false, message: '主配置未引用 http://sub.sync/nodes.list' };
+  const hasGeneral = /^\[General\]/im.test(raw);
+  let lines = extractSection(raw, 'Proxy');
+  if (!lines.length && !hasGeneral) {
+    lines = raw.split('\n').map(l => l.trim()).filter(l => l && !/^(#|\/\/|;)/.test(l));
   }
 
-  const prevCache = readJsonStore(CACHE_KEY);
-  const prevTs = prevCache && typeof prevCache.updatedTs === 'number' ? prevCache.updatedTs : 0;
+  const validLines = lines.filter(l => l.includes('=') && !/^\s*(DIRECT|REJECT)\s*=/i.test(l));
 
-  // 清除旧错误记录，便于轮询本次结果
+  const hostBlacklist = [
+    /^\*\s*=/i,
+    /^localhost\s*=/i,
+    /\.local\s*=/i,
+    /^router\.asus\.com\s*=/i,
+    /^sub\.sync\s*=/i,
+  ];
+
+  const encDnsServers = [];
+  const hostMap = new Map();
+
+  if (hasGeneral) {
+    for (const line of extractSection(raw, 'General')) {
+      const eqIdx = line.indexOf('=');
+      if (eqIdx === -1) continue;
+      const key = line.slice(0, eqIdx).trim().toLowerCase();
+      const val = line.slice(eqIdx + 1).trim();
+      if (!val) continue;
+
+      if (key === 'encrypted-dns-server' || key === 'doh-server') {
+        val.split(',').map(s => s.trim()).filter(Boolean).forEach(item => {
+          if (item.toLowerCase() !== 'off') encDnsServers.push(item);
+        });
+      } else if (key === 'dns-server') {
+        val.split(',').map(s => s.trim()).filter(Boolean).forEach(item => {
+          if (/^(https?|h3|quic|tls|tcp):\/\//i.test(item)) {
+            encDnsServers.push(item);
+          }
+        });
+      }
+    }
+
+    for (const line of extractSection(raw, 'Host')) {
+      const eqIdx = line.indexOf('=');
+      if (eqIdx === -1) continue;
+      if (hostBlacklist.some(reg => reg.test(line))) continue;
+      const hostKey = line.slice(0, eqIdx).trim().toLowerCase();
+      if (hostKey && !hostMap.has(hostKey)) {
+        hostMap.set(hostKey, line);
+      }
+    }
+  }
+
+  if (!hasGeneral && !validLines.length) {
+    return { ok: false, message: '未识别到有效的 Surge 配置或节点' };
+  }
+
+  const dedupDoh = [...new Set(encDnsServers)];
+  const dedupHosts = [...hostMap.values()];
+
+  const cachePayload = {
+    subUrl: url,
+    nodeCount: validLines.length,
+    encDnsServers: dedupDoh,
+    hosts: dedupHosts,
+    updatedAt: formatBeijingTime(),
+    updatedTs: Date.now(),
+  };
+
+  $persistentStore.write(JSON.stringify(cachePayload), CACHE_KEY);
   $persistentStore.write(null, ERROR_KEY);
 
-  const postRes = await httpApi('POST', '/v1/external_resources', {
-    action: 'update',
-    key: matched.key,
-  });
-
-  if (!postRes.ok || (postRes.data && postRes.data.error)) {
-    return {
-      ok: false,
-      message: (postRes.data && postRes.data.error) || '触发外部资源更新失败',
-    };
-  }
-
-  // 最长轮询 18 秒（每 300ms 检查一次缓存时间戳或错误状态）
-  const maxWaitMs = 18000;
-  const intervalMs = 300;
-  const loops = Math.ceil(maxWaitMs / intervalMs);
-
-  for (let i = 0; i < loops; i++) {
-    await delay(intervalMs);
-
-    const latestCache = readJsonStore(CACHE_KEY);
-    if (latestCache && typeof latestCache.updatedTs === 'number' && latestCache.updatedTs > prevTs) {
-      return { ok: true, message: '刚刚已同步最新订阅' };
-    }
-
-    const latestErr = readJsonStore(ERROR_KEY);
-    if (latestErr && latestErr.reason) {
-      return { ok: false, message: latestErr.reason };
-    }
-  }
-
-  return { ok: false, message: '请求超时，请检查机场订阅开关或网络' };
+  return { ok: true, message: '刚刚已同步最新缓存' };
 }
 
 (async () => {
   let actionResult = null;
   if (isButtonTrigger) {
-    actionResult = await refreshNodesResource();
+    actionResult = await syncSubscriptionDirectly(subUrl);
   }
 
   const data = readJsonStore(CACHE_KEY);
