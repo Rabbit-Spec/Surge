@@ -177,8 +177,8 @@ async function syncSubscriptionDirectly(url) {
         'DoH/Host 条目数：DoH 0 条 / Host 0 条',
         '最后同步时间：暂无',
       ].join('\n'),
-      icon: 'exclamationmark.triangle.fill',
-      'icon-color': '#FF9500',
+      icon: 'wifi.exclamationmark',
+      'icon-color': '#FF3B30',
     });
   }
 
@@ -190,25 +190,25 @@ async function syncSubscriptionDirectly(url) {
 
   let cacheStateText = isMatched ? '已缓存' : '已缓存（URL 已变更，请刷新）';
   let titleText = isMatched ? 'Sub-Sync · 已缓存' : 'Sub-Sync · 待同步';
-  let iconName = isMatched ? 'checkmark.shield.fill' : 'exclamationmark.shield.fill';
+  let iconName = isMatched ? 'server.rack' : 'exclamationmark.icloud.fill';
   let iconColor = isMatched ? '#34C759' : '#FF9500';
 
   if (actionResult) {
     if (actionResult.ok) {
       cacheStateText = `已缓存（${actionResult.message}）`;
       titleText = 'Sub-Sync · 同步成功';
-      iconName = 'checkmark.shield.fill';
+      iconName = 'server.rack';
       iconColor = '#34C759';
     } else {
       cacheStateText = `刷新失败（${actionResult.message}）`;
       titleText = 'Sub-Sync · 刷新失败';
-      iconName = 'exclamationmark.triangle.fill';
+      iconName = 'wifi.exclamationmark';
       iconColor = '#FF3B30';
     }
   } else if (!isValidUrl) {
     cacheStateText = '已缓存（当前参数 url 未配置）';
     titleText = 'Sub-Sync · 参数未填';
-    iconName = 'exclamationmark.shield.fill';
+    iconName = 'exclamationmark.icloud.fill';
     iconColor = '#FF9500';
   }
 
