@@ -6,20 +6,14 @@
   <title>Rabbit-Spec Surge 部署</title>
   <style>
     :root {
-      --bg: #000000;
-      --surface: #1c1c1e;
-      --surface-elevated: #2c2c2e;
-      --segmented-bg: #1c1c1e;
-      --segmented-thumb: #3a3a3c;
+      --bg: #050609;
+      --glass-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.025) 45%, rgba(255, 255, 255, 0.045) 100%);
+      --glass-bg-hover: linear-gradient(165deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 255, 255, 0.06) 100%);
       --text-primary: #f5f5f7;
-      --text-secondary: #86868b;
-      --text-tertiary: #6e6e73;
+      --text-secondary: rgba(235, 235, 245, 0.64);
+      --text-tertiary: rgba(235, 235, 245, 0.42);
       --blue: #0a84ff;
-      --blue-pressed: #0071e3;
       --green: #30d158;
-      --separator: rgba(255, 255, 255, 0.08);
-      --hairline: rgba(255, 255, 255, 0.12);
-      /* SwiftUI 无过冲物理弹簧曲线 */
       --spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
       --spring-smooth: cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -36,8 +30,23 @@
       background-color: var(--bg);
       color: var(--text-primary);
       line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* 液态玻璃折射所需的环境色场（低频静态光晕，为 backdrop-filter 提供折射层次） */
+    .ambient-field {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(ellipse 65% 42% at 22% 8%, rgba(10, 132, 255, 0.22) 0%, transparent 70%),
+        radial-gradient(ellipse 55% 40% at 82% 26%, rgba(94, 92, 230, 0.18) 0%, transparent 70%),
+        radial-gradient(ellipse 60% 45% at 50% 85%, rgba(48, 209, 88, 0.08) 0%, transparent 75%);
     }
 
     .wrap {
@@ -45,40 +54,48 @@
       margin: 0 auto;
     }
 
-    /* 轻量级原生入场动画（仅作用于位移与透明度，不被任何状态类覆盖） */
+    /* 轻量弹性入场（严格隔离，不被任何交互类覆盖） */
     .stagger {
       opacity: 0;
-      transform: translateY(10px);
-      animation: appleEnter 0.55s var(--spring-smooth) forwards;
+      transform: translateY(8px);
+      animation: glassEnter 0.6s var(--spring-smooth) forwards;
     }
 
-    .s-1 { animation-delay: 0.03s; }
-    .s-2 { animation-delay: 0.08s; }
-    .s-3 { animation-delay: 0.13s; }
-    .s-4 { animation-delay: 0.18s; }
-    .s-5 { animation-delay: 0.23s; }
+    .s-1 { animation-delay: 0.04s; }
+    .s-2 { animation-delay: 0.09s; }
+    .s-3 { animation-delay: 0.14s; }
+    .s-4 { animation-delay: 0.19s; }
+    .s-5 { animation-delay: 0.24s; }
 
-    @keyframes appleEnter {
+    @keyframes glassEnter {
       to {
         opacity: 1;
         transform: translateY(0);
       }
     }
 
-    /* 顶部标题区 */
+    /* 头部区域 */
     .header {
       margin-bottom: 24px;
     }
 
-    .eyebrow {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      color: var(--blue);
-      margin-bottom: 6px;
-      display: flex;
+    .glass-pill {
+      display: inline-flex;
       align-items: center;
       gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #7dc1ff;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(10, 132, 255, 0.14);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 0.5px rgba(10, 132, 255, 0.35);
+      margin-bottom: 10px;
     }
 
     h1 {
@@ -96,47 +113,57 @@
       letter-spacing: -0.01em;
     }
 
-    /* 极简进度条 */
-    .progress-bar {
+    /* 晶体进度轨道 */
+    .progress-track {
       width: 100%;
-      height: 2px;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 2px;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
       overflow: hidden;
+      box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.5);
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: var(--blue);
-      border-radius: 2px;
-      transition: width 0.45s var(--spring-snappy);
+      background: linear-gradient(90deg, #0a84ff, #5ac8fa);
+      border-radius: 999px;
+      box-shadow: 0 0 10px rgba(10, 132, 255, 0.55);
+      transition: width 0.48s var(--spring-snappy);
     }
 
-    /* macOS 原生分段控制器 (Segmented Control) */
+    /* Liquid Glass 分段控制器 */
     .segmented {
       position: relative;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      padding: 3px;
-      background: var(--segmented-bg);
-      border-radius: 10px;
-      border: 0.5px solid var(--separator);
+      padding: 4px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      box-shadow:
+        inset 0 1px 1px rgba(0, 0, 0, 0.35),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
       margin-bottom: 20px;
       user-select: none;
     }
 
     .segmented-thumb {
       position: absolute;
-      top: 3px;
-      left: 3px;
-      width: calc(50% - 3px);
-      height: calc(100% - 6px);
-      background: var(--segmented-thumb);
-      border-radius: 7.5px;
-      border: 0.5px solid var(--hairline);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(0, 0, 0, 0.2);
-      transition: transform 0.34s var(--spring-snappy);
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      height: calc(100% - 8px);
+      border-radius: 10.5px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.07) 100%);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.34),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+        0 4px 12px rgba(0, 0, 0, 0.32);
+      transition: transform 0.36s var(--spring-snappy);
       pointer-events: none;
     }
 
@@ -153,8 +180,8 @@
       font-family: inherit;
       font-size: 13px;
       font-weight: 500;
-      padding: 7px 10px;
-      border-radius: 7.5px;
+      padding: 8px 10px;
+      border-radius: 10.5px;
       cursor: pointer;
       transition: color 0.22s ease, transform 0.16s var(--spring-snappy);
     }
@@ -168,19 +195,52 @@
       font-weight: 600;
     }
 
-    /* Apple 风格卡片 */
+    /* Liquid Glass 卡片主体 */
     .card {
-      background: var(--surface);
-      border: 0.5px solid var(--separator);
-      border-radius: 16px;
+      position: relative;
+      border-radius: 20px;
       padding: 18px;
-      margin-bottom: 12px;
-      transition: background-color 0.25s ease, border-color 0.25s ease;
+      margin-bottom: 14px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.09),
+        0 14px 32px -12px rgba(0, 0, 0, 0.65);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* 1px 玻璃边缘镜面漫反射层（仅在倒角边缘反光，不遮挡内部内容） */
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      padding: 1px;
+      background: radial-gradient(
+        220px circle at var(--rx, -200px) var(--ry, -200px),
+        rgba(255, 255, 255, 0.45),
+        transparent 70%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
     }
 
     .card:hover {
-      background: #212124;
-      border-color: var(--hairline);
+      background: var(--glass-bg-hover);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+        0 18px 38px -12px rgba(0, 0, 0, 0.72);
+    }
+
+    .card:hover::after {
+      opacity: 1;
     }
 
     .step-top {
@@ -205,30 +265,34 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 21px;
-      height: 21px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
       font-size: 12px;
       font-weight: 600;
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
       color: var(--text-secondary);
-      transition: background-color 0.3s var(--spring-snappy), color 0.3s ease, transform 0.3s var(--spring-snappy);
+      transition: background-color 0.3s var(--spring-snappy), color 0.3s ease, box-shadow 0.3s ease;
     }
 
     .card.done .step-badge {
       background: var(--green);
       color: #000000;
-      transform: scale(1.04);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        0 0 12px rgba(48, 209, 88, 0.4);
     }
 
     .source-tag {
       font-size: 11px;
       font-weight: 500;
-      color: var(--text-tertiary);
-      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
       padding: 2px 8px;
-      border-radius: 6px;
-      transition: opacity 0.22s ease, transform 0.22s var(--spring-snappy), color 0.22s ease;
+      border-radius: 7px;
+      transition: opacity 0.2s ease, transform 0.22s var(--spring-snappy);
     }
 
     .source-tag.switching {
@@ -246,13 +310,14 @@
     .step-desc code, .note code {
       font-family: "SF Mono", ui-monospace, Menlo, monospace;
       font-size: 12px;
-      color: #d1d1d6;
-      background: rgba(255, 255, 255, 0.07);
+      color: #e5e5ea;
+      background: rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
       padding: 1px 5px;
       border-radius: 5px;
     }
 
-    /* 主按钮与辅助复制按钮 */
+    /* 液态玻璃按钮组 */
     .actions {
       display: flex;
       gap: 8px;
@@ -265,24 +330,34 @@
       justify-content: center;
       height: 40px;
       padding: 0 16px;
-      border-radius: 10px;
-      background: var(--blue);
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(26, 140, 255, 0.92) 0%, rgba(10, 132, 255, 0.85) 100%);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.38),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+        0 6px 16px -4px rgba(10, 132, 255, 0.45);
       color: #ffffff;
       text-decoration: none;
       font-size: 14px;
       font-weight: 600;
       letter-spacing: -0.01em;
-      transition: background-color 0.2s ease, transform 0.18s var(--spring-snappy);
+      transition: filter 0.2s ease, transform 0.18s var(--spring-snappy), box-shadow 0.2s ease;
       user-select: none;
     }
 
     .btn-primary:hover {
-      background: #1a8cff;
+      filter: brightness(1.07);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+        0 8px 20px -4px rgba(10, 132, 255, 0.55);
     }
 
     .btn-primary:active {
-      background: var(--blue-pressed);
       transform: scale(0.975);
+      filter: brightness(0.95);
     }
 
     .btn-copy {
@@ -292,16 +367,19 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border-radius: 10px;
-      border: 0.5px solid var(--separator);
-      background: rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      border: none;
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
       color: var(--text-secondary);
       cursor: pointer;
       transition: background-color 0.2s ease, color 0.2s ease, transform 0.18s var(--spring-snappy);
     }
 
     .btn-copy:hover {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.11);
       color: var(--text-primary);
     }
 
@@ -311,20 +389,26 @@
 
     .btn-copy.copied {
       color: var(--green);
-      background: rgba(48, 209, 88, 0.14);
-      border-color: rgba(48, 209, 88, 0.3);
+      background: rgba(48, 209, 88, 0.15);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 0 0.5px rgba(48, 209, 88, 0.35);
     }
 
-    /* 底部指引区块 */
+    /* 底部玻璃说明面板 */
     .note {
-      background: rgba(28, 28, 30, 0.65);
-      border: 0.5px solid var(--separator);
-      border-radius: 16px;
+      border-radius: 20px;
       padding: 16px 18px;
       margin-top: 16px;
       font-size: 13px;
       color: var(--text-secondary);
       line-height: 1.7;
+      background: rgba(255, 255, 255, 0.035);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.07);
     }
 
     .note-title {
@@ -345,22 +429,24 @@
       color: var(--text-tertiary);
     }
 
-    /* Apple HUD 风格底部提示胶囊 */
+    /* 液态玻璃 HUD 胶囊 */
     .hud {
       position: fixed;
       bottom: max(24px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translate(-50%, 16px) scale(0.96);
-      background: rgba(44, 44, 46, 0.85);
-      backdrop-filter: blur(24px) saturate(180%);
-      -webkit-backdrop-filter: blur(24px) saturate(180%);
-      border: 0.5px solid var(--hairline);
+      background: linear-gradient(180deg, rgba(58, 58, 62, 0.72) 0%, rgba(36, 36, 40, 0.78) 100%);
+      backdrop-filter: blur(28px) saturate(200%);
+      -webkit-backdrop-filter: blur(28px) saturate(200%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+        0 12px 30px rgba(0, 0, 0, 0.55);
       color: var(--text-primary);
       font-size: 13px;
       font-weight: 500;
-      padding: 9px 16px;
+      padding: 9px 17px;
       border-radius: 999px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.25s ease, transform 0.36s var(--spring-snappy);
@@ -383,12 +469,14 @@
   </style>
 </head>
 <body>
+  <div class="ambient-field"></div>
+
   <div class="wrap">
     <header class="header stagger">
-      <div class="eyebrow">LOCAL DIRECT SYNC</div>
+      <div class="glass-pill">LOCAL DIRECT SYNC</div>
       <h1>Rabbit-Spec Surge 一键部署</h1>
       <p class="sub">按顺序点击以下 3 步，订阅全程在本机直连拉取，不经过第三方服务器。</p>
-      <div class="progress-bar">
+      <div class="progress-track">
         <div class="progress-fill" id="progress-fill"></div>
       </div>
     </header>
@@ -536,6 +624,15 @@
         showHud('复制失败，请长按主按钮复制');
       }
     }
+
+    // 1px 玻璃倒角镜面反光坐标追踪
+    document.querySelectorAll('.card').forEach(card => {
+      card.addEventListener('mousemove', e => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--rx', (e.clientX - rect.left) + 'px');
+        card.style.setProperty('--ry', (e.clientY - rect.top) + 'px');
+      });
+    });
 
     setSource('raw', false);
   </script>
