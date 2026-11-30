@@ -12,4 +12,4 @@ Sub-Sync-Panel = script-name=Sub-Sync-Panel, title="Sub-Sync · 待同步", cont
 
 [Script]
 Sub-Sync-Panel = type=generic, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync-Panel.js, timeout=30, argument="{{{url}}}"
-sub-sync = type=http-request, pattern=^http://sub\.sync/(module\.sgmodule|nodes\.list)$, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync.js, timeout=30, argument="{{{url}}}|||{{{doh}}}|||{{{merge_mode}}}"
+Sub-Sync = type=http-request, pattern=^http://sub\.sync/(module\.sgmodule|nodes\.list)$, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync.js, timeout=30, argument="{{{url}}}|||{{{doh}}}|||{{{merge_mode}}}"
