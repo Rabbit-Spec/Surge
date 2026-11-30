@@ -1,7 +1,7 @@
 /**
  * Sub-Sync
  * 更新日期：2026.11.30
- * 版本：0.0.4
+ * 版本：0.0.6
  * 同步单个机场的节点与 DoH/Host 模块
  * 不覆盖主配置 dns-server；若上游无加密 DNS，自动略过 [General] 仅保留 [Host]
  */
@@ -162,6 +162,7 @@ async function fetchAndStoreSubscription(url) {
 
   const cachePayload = {
     subUrl: url,
+    nodeCount: nodeLines.length,
     encDnsServers: dedupDoh,
     hosts: dedupHosts,
     updatedAt: formatBeijingTime(),
