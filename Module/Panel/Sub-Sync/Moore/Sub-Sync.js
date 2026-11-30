@@ -1,7 +1,7 @@
 /**
  * Sub-Sync
  * 更新日期：2026.11.30
- * 版本：0.0.2
+ * 版本：0.0.3
  * 1. 请求 /nodes.list 时：直连拉取机场订阅，返回节点列表，并将提取的 DoH/Host 写入 $persistentStore
  * 2. 请求 /module.sgmodule 时：优先读取 $persistentStore 缓存；无缓存或订阅 URL 变更时自动降级直连拉取
  */
@@ -54,12 +54,12 @@ function fetchUrl(url) {
 }
 
 function extractSection(text, sectionName) {
-  const regex = new RegExp(`^\\[${sectionName}\\]\\s*$`, 'im');
+  const regex = new RegExp(`^\\[${sectionName}\\](?:\\s*(?:#|\\/\\/|;).*)?$`, 'im');
   const match = regex.exec(text);
   if (!match) return [];
   const start = match.index + match[0].length;
   const rest = text.slice(start);
-  const nextSection = /^\[[^\]]+\]\s*$/m.exec(rest);
+  const nextSection = /^\[[^\]]+\](?:\s*(?:#|\/\/|;).*)?$/m.exec(rest);
   const body = nextSection ? rest.slice(0, nextSection.index) : rest;
   return body
     .split('\n')
@@ -86,17 +86,13 @@ async function fetchAndStoreSubscription(url) {
     return { ok: false, status: 502, error: `订阅拉取失败 (${reason}) | 预览: ${preview}` };
   }
 
-  const hasGeneral = /\[General\]/i.test(raw);
+  const hasGeneral = /^\[General\]/im.test(raw);
   let lines = extractSection(raw, 'Proxy');
   if (!lines.length && !hasGeneral) {
     lines = raw.split('\n').map(l => l.trim()).filter(l => l && !/^(#|\/\/|;)/.test(l));
   }
 
   const validLines = lines.filter(l => l.includes('=') && !/^\s*(DIRECT|REJECT)\s*=/i.test(l));
-  if (!validLines.length) {
-    return { ok: false, status: 502, error: '未提取到任何有效节点，已保留本地缓存' };
-  }
-
   const nodeLines = [];
   const nameCounter = new Map();
   for (const line of validLines) {
@@ -152,6 +148,11 @@ async function fetchAndStoreSubscription(url) {
     }
   }
 
+  if (!hasGeneral && !nodeLines.length) {
+    const preview = raw.slice(0, 150).replace(/\n/g, ' ');
+    return { ok: false, status: 502, error: `未识别到有效的 Surge 配置或节点 | 预览: ${preview}` };
+  }
+
   const cachePayload = {
     subUrl: url,
     encDnsServers: [...new Set(encDnsServers)],
@@ -160,7 +161,7 @@ async function fetchAndStoreSubscription(url) {
   };
   $persistentStore.write(JSON.stringify(cachePayload), CACHE_KEY);
 
-  return { ok: true, nodeLines, cache: cachePayload };
+  return { ok: true, nodeLines, cache: cachePayload, rawPreview: raw.slice(0, 150).replace(/\n/g, ' ') };
 }
 
 (async () => {
@@ -169,6 +170,9 @@ async function fetchAndStoreSubscription(url) {
     const result = await fetchAndStoreSubscription(subUrl);
     if (!result.ok) {
       return reply(result.status, result.error);
+    }
+    if (!result.nodeLines.length) {
+      return reply(502, `未提取到任何有效节点，已保留本地缓存 | 预览: ${result.rawPreview}`);
     }
     return reply(200, result.nodeLines.join('\n') + '\n');
   }
