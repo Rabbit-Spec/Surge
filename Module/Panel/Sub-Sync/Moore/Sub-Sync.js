@@ -1,7 +1,7 @@
 /**
  * Sub-Sync
  * 更新日期：2026.11.30
- * 版本：0.0.1
+ * 版本：0.0.2
  * 1. 请求 /nodes.list 时：直连拉取机场订阅，返回节点列表，并将提取的 DoH/Host 写入 $persistentStore
  * 2. 请求 /module.sgmodule 时：优先读取 $persistentStore 缓存；无缓存或订阅 URL 变更时自动降级直连拉取
  */
@@ -16,6 +16,9 @@ const reqUrl = ($request && $request.url) || '';
 const isNodesReq = /\/nodes\.list$/i.test(reqUrl);
 
 function reply(status, body) {
+  if (status >= 400) {
+    console.log(`[Sub-Sync] HTTP ${status}: ${body}`);
+  }
   $done({
     response: {
       status,
