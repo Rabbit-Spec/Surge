@@ -230,6 +230,7 @@ async function fetchAndStoreSubscription(url) {
   const out = [
     '#!name=Sub-Sync DoH & Host',
     `#!desc=DoH: ${hasDoh ? finalEncDns.length : 0} 条 | Host: ${finalHosts.length} 条 | 来源: ${sourceTag} | 抓取: ${dataTime}`,
+    '#!category=Rabbit-Spec',
   ];
 
   if (hasDoh) {
