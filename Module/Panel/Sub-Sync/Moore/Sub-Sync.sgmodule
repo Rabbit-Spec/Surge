@@ -1,0 +1,13 @@
+#!name=Sub-Sync 订阅同步
+#!category = Rabbit-Spec
+#!desc=填入机场 Surge 托管链接 (/nodes.list) 与 DoH/Host 模块 (/module.sgmodule)
+#!arguments=url:none,doh:true,merge_mode:override
+#!arguments-desc=url: 机场Surge托管链接 | doh: 是否同步加密DNS(true/false) | merge_mode: DoH合并模式(override/append/insert)
+
+[Host]
+sub.sync = 198.18.0.1
+
+[Script]
+sub-sync = type=http-request, pattern=^http://sub\.sync/(module\.sgmodule|nodes\.list)$, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Script/Sub-Sync.js, timeout=30, argument="{{{url}}}|||{{{doh}}}|||{{{merge_mode}}}"
+
+
