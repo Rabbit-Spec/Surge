@@ -1,7 +1,9 @@
 /**
- * Sub-Sync: Surge http-request
- * 同步单个机场的节点 (/nodes.list) 与 DoH/Host 模块 (/module.sgmodule)
- * 不覆盖主配置 dns-server；若上游无加密 DNS，自动略过 [General] 仅保留 [Host]
+ * Sub-Sync
+ * 更新日期：2026.11.30
+ * 版本：0.0.1
+ * 1. 请求 /nodes.list 时：直连拉取机场订阅，返回节点列表，并将提取的 DoH/Host 写入 $persistentStore
+ * 2. 请求 /module.sgmodule 时：优先读取 $persistentStore 缓存；无缓存或订阅 URL 变更时自动降级直连拉取
  */
 const rawArg = typeof $argument === 'string' ? $argument : '';
 const parts = rawArg.split('|||');
@@ -9,6 +11,7 @@ const subUrl = (parts[0] || '').trim();
 const enableDoh = (parts[1] || 'true').trim().toLowerCase() !== 'false';
 const mergeMode = (parts[2] || 'override').trim().toLowerCase(); // override | append | insert
 
+const CACHE_KEY = 'SubSync_Cache';
 const reqUrl = ($request && $request.url) || '';
 const isNodesReq = /\/nodes\.list$/i.test(reqUrl);
 
@@ -61,59 +64,46 @@ function extractSection(text, sectionName) {
     .filter(line => line && !/^(#|\/\/|;)/.test(line));
 }
 
-(async () => {
-  if (!/^https?:\/\//i.test(subUrl)) {
-    return reply(400, '未配置有效的订阅 URL，请在 Sub-Sync 模块参数中填写 url');
+async function fetchAndStoreSubscription(url) {
+  if (!/^https?:\/\//i.test(url)) {
+    return { ok: false, status: 400, error: '未配置有效的订阅 URL，请在 Sub-Sync 模块参数中填写 url' };
   }
 
-  const res = await fetchUrl(subUrl);
+  const res = await fetchUrl(url);
   const raw = res.ok ? res.data.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : '';
   const isHtml = /<html|<!doctype/i.test(raw);
 
-  // ========== 分支 1：输出 /nodes.list ==========
-  if (isNodesReq) {
-    if (!res.ok || !raw.trim() || isHtml) {
-      const preview = raw.slice(0, 150).replace(/\n/g, ' ');
-      return reply(502, `订阅拉取失败 (${res.error || (isHtml ? '返回了HTML网页' : '返回内容为空')}) | 预览: ${preview}`);
-    }
-
-    let lines = extractSection(raw, 'Proxy');
-    if (!lines.length && !/\[General\]/i.test(raw)) {
-      lines = raw.split('\n').map(l => l.trim()).filter(l => l && !/^(#|\/\/|;)/.test(l));
-    }
-
-    const validLines = lines.filter(l => l.includes('=') && !/^\s*(DIRECT|REJECT)\s*=/i.test(l));
-    if (!validLines.length) {
-      return reply(502, '未提取到任何有效节点，已保留本地缓存');
-    }
-
-    const nodeLines = [];
-    const nameCounter = new Map();
-    for (const line of validLines) {
-      const eqIdx = line.indexOf('=');
-      const origName = line.slice(0, eqIdx).trim();
-      const rhs = line.slice(eqIdx + 1).trim();
-      const count = nameCounter.get(origName) || 0;
-      nameCounter.set(origName, count + 1);
-      const finalName = count === 0 ? origName : `${origName} #${count + 1}`;
-      nodeLines.push(`${finalName} = ${rhs}`);
-    }
-
-    return reply(200, nodeLines.join('\n') + '\n');
-  }
-
-  // ========== 分支 2：输出 /module.sgmodule（仅 DoH & Host，不覆盖 dns-server） ==========
-  const hasGeneral = /\[General\]/i.test(raw);
-  if (!res.ok || !raw.trim() || !hasGeneral || isHtml) {
+  if (!res.ok || !raw.trim() || isHtml) {
     const reason = !res.ok
       ? res.error
       : !raw.trim()
       ? '返回内容为空'
-      : isHtml
-      ? '返回了HTML网页'
-      : '未找到[General]分段';
+      : '返回了HTML网页';
     const preview = raw.slice(0, 150).replace(/\n/g, ' ');
-    return reply(502, `订阅校验失败 (${reason}) | 响应前150字: ${preview}`);
+    return { ok: false, status: 502, error: `订阅拉取失败 (${reason}) | 预览: ${preview}` };
+  }
+
+  const hasGeneral = /\[General\]/i.test(raw);
+  let lines = extractSection(raw, 'Proxy');
+  if (!lines.length && !hasGeneral) {
+    lines = raw.split('\n').map(l => l.trim()).filter(l => l && !/^(#|\/\/|;)/.test(l));
+  }
+
+  const validLines = lines.filter(l => l.includes('=') && !/^\s*(DIRECT|REJECT)\s*=/i.test(l));
+  if (!validLines.length) {
+    return { ok: false, status: 502, error: '未提取到任何有效节点，已保留本地缓存' };
+  }
+
+  const nodeLines = [];
+  const nameCounter = new Map();
+  for (const line of validLines) {
+    const eqIdx = line.indexOf('=');
+    const origName = line.slice(0, eqIdx).trim();
+    const rhs = line.slice(eqIdx + 1).trim();
+    const count = nameCounter.get(origName) || 0;
+    nameCounter.set(origName, count + 1);
+    const finalName = count === 0 ? origName : `${origName} #${count + 1}`;
+    nodeLines.push(`${finalName} = ${rhs}`);
   }
 
   const hostBlacklist = [
@@ -125,7 +115,9 @@ function extractSection(text, sectionName) {
   ];
 
   const encDnsServers = [];
-  if (enableDoh) {
+  const hostMap = new Map();
+
+  if (hasGeneral) {
     for (const line of extractSection(raw, 'General')) {
       const eqIdx = line.indexOf('=');
       if (eqIdx === -1) continue;
@@ -145,21 +137,67 @@ function extractSection(text, sectionName) {
         });
       }
     }
-  }
 
-  const hostMap = new Map();
-  for (const line of extractSection(raw, 'Host')) {
-    const eqIdx = line.indexOf('=');
-    if (eqIdx === -1) continue;
-    if (hostBlacklist.some(reg => reg.test(line))) continue;
-    const hostKey = line.slice(0, eqIdx).trim().toLowerCase();
-    if (hostKey && !hostMap.has(hostKey)) {
-      hostMap.set(hostKey, line);
+    for (const line of extractSection(raw, 'Host')) {
+      const eqIdx = line.indexOf('=');
+      if (eqIdx === -1) continue;
+      if (hostBlacklist.some(reg => reg.test(line))) continue;
+      const hostKey = line.slice(0, eqIdx).trim().toLowerCase();
+      if (hostKey && !hostMap.has(hostKey)) {
+        hostMap.set(hostKey, line);
+      }
     }
   }
 
-  const finalEncDns = [...new Set(encDnsServers)];
-  const finalHosts = [...hostMap.values()];
+  const cachePayload = {
+    subUrl: url,
+    encDnsServers: [...new Set(encDnsServers)],
+    hosts: [...hostMap.values()],
+    updatedAt: formatBeijingTime(),
+  };
+  $persistentStore.write(JSON.stringify(cachePayload), CACHE_KEY);
+
+  return { ok: true, nodeLines, cache: cachePayload };
+}
+
+(async () => {
+  // ========== 分支 1：更新节点并刷新本地缓存 ==========
+  if (isNodesReq) {
+    const result = await fetchAndStoreSubscription(subUrl);
+    if (!result.ok) {
+      return reply(result.status, result.error);
+    }
+    return reply(200, result.nodeLines.join('\n') + '\n');
+  }
+
+  // ========== 分支 2：生成模块 B（有匹配缓存读缓存，无缓存降级拉取） ==========
+  let cacheData = null;
+  let sourceTag = '缓存';
+
+  const cachedRaw = $persistentStore.read(CACHE_KEY);
+  if (cachedRaw) {
+    try {
+      const parsed = JSON.parse(cachedRaw);
+      if (parsed && parsed.subUrl === subUrl && Array.isArray(parsed.encDnsServers) && Array.isArray(parsed.hosts)) {
+        cacheData = parsed;
+      }
+    } catch (e) {
+      cacheData = null;
+    }
+  }
+
+  if (!cacheData) {
+    const result = await fetchAndStoreSubscription(subUrl);
+    if (!result.ok) {
+      return reply(result.status, result.error);
+    }
+    cacheData = result.cache;
+    sourceTag = '直连';
+  }
+
+  const finalEncDns = cacheData.encDnsServers;
+  const finalHosts = cacheData.hosts;
+  const dataTime = cacheData.updatedAt || '未知';
 
   const prefix =
     mergeMode === 'append'
@@ -173,7 +211,7 @@ function extractSection(text, sectionName) {
 
   const out = [
     '#!name=Sub-Sync DoH & Host',
-    `#!desc=DoH: ${hasDoh ? finalEncDns.length : 0} 条 | Host: ${finalHosts.length} 条 | 更新: ${formatBeijingTime()}`,
+    `#!desc=DoH: ${hasDoh ? finalEncDns.length : 0} 条 | Host: ${finalHosts.length} 条 | 来源: ${sourceTag} | 抓取: ${dataTime}`,
   ];
 
   if (hasDoh) {
