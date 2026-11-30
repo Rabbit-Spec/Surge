@@ -1,4 +1,4 @@
-#!name=Sub-Sync 订阅同步
+#!name = Sub-Sync 订阅同步
 #!category = Rabbit-Spec
 #!desc = 填入机场 Surge 托管链接 (/nodes.list) 与 DoH/Host 模块 (/module.sgmodule)
 #!arguments = url:none,doh:true,merge_mode:override
