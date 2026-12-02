@@ -1,8 +1,8 @@
 /**
  * Sub-Store 节点 [Host] 替换脚本
- * 功能：每次更新订阅时自动拉取 Surge 原文，解析 [Host] 段并替换剩余节点的 p.server；节点为空时回退上次替换后的缓存节点
+ * 功能：优先从 context.raw 读取 Surge 原文解析 [Host] 段并替换剩余节点的 p.server（无 context.raw 时回退 URL 拉取）；节点为空或拉取异常时回退本地缓存
  * 作者：https://github.com/Rabbit-Spec
- * 版本：0.0.4
+ * 版本：0.0.5
  */
 
 const TLS_PROTOCOLS = new Set(["trojan", "anytls", "hysteria", "hysteria2", "tuic", "juicity"]);
@@ -13,7 +13,7 @@ async function operator(proxies = [], targetPlatform, context) {
   const $ = $substore;
   const sources = [];
   for (const [key, value] of Object.entries(context?.source || {})) {
-    if (!key.startsWith("_") && value && value.url) {
+    if (!key.startsWith("_") && value && typeof value === "object" && (value.url || value.content || value.source)) {
       sources.push({ key, meta: value });
     }
   }
@@ -40,7 +40,7 @@ async function operator(proxies = [], targetPlatform, context) {
       return [];
     }
 
-    const hostMap = await fetchHostMap($, key, meta);
+    const hostMap = await resolveHostMap($, key, meta, context, true);
     if (!hasRules(hostMap)) {
       if (hostMap !== null && !readCache(proxiesCacheKey, $)) {
         writeCache(proxiesCacheKey, { updatedAt: Date.now(), proxies }, $);
@@ -55,11 +55,11 @@ async function operator(proxies = [], targetPlatform, context) {
     });
 
     writeCache(proxiesCacheKey, { updatedAt: Date.now(), proxies: result }, $);
-    console.log(`[HostSync][${key}] 共 ${proxies.length} 个节点，替换 ${replaced} 个`);
+    console.log(`[HostSync][${key}] 共 ${proxies.length} 个节点，替换 ${replaced} 个 (来源: ${hostMap.origin})`);
     return result;
   }
 
-  // 组合订阅模式：仅拉取筛选后仍有节点的子订阅，按 p.subName 隔离替换，或为空时回退缓存节点
+  // 组合订阅模式：仅处理筛选后仍有节点的子订阅，按 p.subName 隔离替换，或为空时回退缓存节点
   const colName = context?.source?._collection?.name || sources.map((s) => s.key).sort().join(",");
   const proxiesCacheKey = `substore_host_sync_proxies_col_${colName}`;
 
@@ -83,7 +83,7 @@ async function operator(proxies = [], targetPlatform, context) {
   const mapBySub = new Map();
   await Promise.all(
     activeSources.map(async ({ key, meta }) => {
-      const hostMap = await fetchHostMap($, key, meta);
+      const hostMap = await resolveHostMap($, key, meta, context, false);
       if (hasRules(hostMap)) {
         mapBySub.set(key, hostMap);
       }
@@ -101,73 +101,142 @@ async function operator(proxies = [], targetPlatform, context) {
     return p;
   });
 
+  const origins = Array.from(new Set(Array.from(mapBySub.values(), (m) => m.origin))).join(",");
   writeCache(proxiesCacheKey, { updatedAt: Date.now(), proxies: result }, $);
-  console.log(`[HostSync][Collection] 共 ${proxies.length} 个节点，替换 ${replaced} 个`);
+  console.log(`[HostSync][Collection] 共 ${proxies.length} 个节点，替换 ${replaced} 个 (来源: ${origins})`);
   return result;
 }
 
-async function fetchHostMap($, subKey, subMeta) {
+async function resolveHostMap($, subKey, subMeta, context, isSingle) {
   const cacheKey = `substore_host_sync_${subKey}`;
 
-  try {
-    const req = {
-      url: subMeta.url,
-      headers: {
-        "User-Agent": subMeta.ua || "Surge/3350",
-      },
-      timeout: 8000,
-    };
-    if (subMeta.proxy) {
-      req.policy = subMeta.proxy;
+  // Step A: 优先直接读取 Sub-Store 已获取的 context.raw / 本地订阅内容，避免二次请求
+  const rawContent = extractRawContent(context, subKey, subMeta, isSingle);
+  if (rawContent) {
+    const body = String(rawContent).replace(/^\uFEFF/, "");
+    if (!isHtmlError(body) && isSurgeConfig(body)) {
+      const parsed = parseSurgeHostSection(body);
+      if (hasRules(parsed)) {
+        writeCache(cacheKey, { updatedAt: Date.now(), ...parsed }, $);
+        return { ...parsed, origin: "context.raw" };
+      }
+
+      const cachedMap = fallbackFromCache($, subKey, cacheKey, "context.raw 无有效 [Host]");
+      if (cachedMap) return cachedMap;
+      return { ...parsed, origin: "context.raw" };
     }
 
-    const res = await $.http.get(req);
-    const status = res?.status ?? res?.statusCode;
-    if (status !== undefined && (status < 200 || status >= 300)) {
-      throw new Error(`HTTP ${status}`);
+    if (isHtmlError(body) || !subMeta?.url) {
+      const cachedMap = fallbackFromCache($, subKey, cacheKey, "context.raw 非有效 Surge 配置");
+      if (cachedMap) return cachedMap;
+      console.log(`[HostSync][${subKey}] context.raw 非有效 Surge 配置，无可用缓存`);
+      return null;
     }
-
-    const rawBody = typeof res === "string" ? res : (res?.body || "");
-    const body = String(rawBody).replace(/^\uFEFF/, "");
-
-    if (!body || /^\s*(<!doctype|<html\b)/i.test(body)) {
-      throw new Error("响应为空或返回 HTML 错误页");
-    }
-    if (!/^\s*\[(General|Proxy|Host|Rule)\]\s*$/im.test(body)) {
-      throw new Error("响应不含有效 Surge 配置段");
-    }
-
-    const parsed = parseSurgeHostSection(body);
-    if (hasRules(parsed)) {
-      writeCache(cacheKey, { updatedAt: Date.now(), ...parsed }, $);
-      return parsed;
-    }
-
-    const cached = readCache(cacheKey, $);
-    if (hasRules(cached)) {
-      const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
-      console.log(`[HostSync][${subKey}] 本次响应无有效 [Host]，回退缓存(${ts})`);
-      return {
-        exactMap: cached.exactMap || {},
-        wildcardRules: cached.wildcardRules || [],
-      };
-    }
-
-    return parsed;
-  } catch (err) {
-    const cached = readCache(cacheKey, $);
-    if (hasRules(cached)) {
-      const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
-      console.log(`[HostSync][${subKey}] 拉取失败(${err?.message || err})，回退缓存(${ts})`);
-      return {
-        exactMap: cached.exactMap || {},
-        wildcardRules: cached.wildcardRules || [],
-      };
-    }
-
-    console.log(`[HostSync][${subKey}] 拉取失败(${err?.message || err})，无可用缓存`);
-    return null;
   }
+
+  // Step B: 兼容旧版 Sub-Store（无 context.raw）或非 Surge 原始内容时回退 URL 拉取
+  if (subMeta?.url) {
+    try {
+      const req = {
+        url: subMeta.url,
+        headers: {
+          "User-Agent": subMeta.ua || "Surge/3350",
+        },
+        timeout: 8000,
+      };
+      if (subMeta.proxy) {
+        req.policy = subMeta.proxy;
+      }
+
+      const res = await $.http.get(req);
+      const status = res?.status ?? res?.statusCode;
+      if (status !== undefined && (status < 200 || status >= 300)) {
+        throw new Error(`HTTP ${status}`);
+      }
+
+      const rawBody = typeof res === "string" ? res : (res?.body || "");
+      const body = String(rawBody).replace(/^\uFEFF/, "");
+
+      if (!body || isHtmlError(body)) {
+        throw new Error("响应为空或返回 HTML 错误页");
+      }
+      if (!isSurgeConfig(body)) {
+        throw new Error("响应不含有效 Surge 配置段");
+      }
+
+      const parsed = parseSurgeHostSection(body);
+      if (hasRules(parsed)) {
+        writeCache(cacheKey, { updatedAt: Date.now(), ...parsed }, $);
+        return { ...parsed, origin: "http" };
+      }
+
+      const cachedMap = fallbackFromCache($, subKey, cacheKey, "本次响应无有效 [Host]");
+      if (cachedMap) return cachedMap;
+      return { ...parsed, origin: "http" };
+    } catch (err) {
+      const cachedMap = fallbackFromCache($, subKey, cacheKey, `拉取失败(${err?.message || err})`);
+      if (cachedMap) return cachedMap;
+
+      console.log(`[HostSync][${subKey}] 拉取失败(${err?.message || err})，无可用缓存`);
+      return null;
+    }
+  }
+
+  // Step C: 无 context.raw 且无远程 URL
+  return fallbackFromCache($, subKey, cacheKey, "无可用订阅原文");
+}
+
+function extractRawContent(context, subKey, subMeta, isSingle) {
+  const raw = context?.raw;
+  if (typeof raw === "string") {
+    return isSingle ? raw : "";
+  }
+  if (Array.isArray(raw)) {
+    return isSingle ? readRawEntry(raw) : "";
+  }
+  if (raw && typeof raw === "object") {
+    const hit = readRawEntry(raw[subKey]);
+    if (hit) return hit;
+  }
+  return readRawEntry(subMeta?.content);
+}
+
+function readRawEntry(entry) {
+  if (!entry) return "";
+  if (typeof entry === "string") return entry;
+  if (Array.isArray(entry)) {
+    return entry.map(readRawEntry).filter(Boolean).join("\n");
+  }
+  if (typeof entry === "object") {
+    for (const field of ["raw", "content", "body", "text"]) {
+      if (typeof entry[field] === "string" && entry[field]) {
+        return entry[field];
+      }
+    }
+  }
+  return "";
+}
+
+function isHtmlError(body) {
+  return /^\s*(<!doctype|<html\b)/i.test(body);
+}
+
+function isSurgeConfig(body) {
+  return /^\s*\[(General|Proxy|Host|Rule)\]\s*$/im.test(body);
+}
+
+function fallbackFromCache($, subKey, cacheKey, reason) {
+  const cached = readCache(cacheKey, $);
+  if (hasRules(cached)) {
+    const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
+    console.log(`[HostSync][${subKey}] ${reason}，回退缓存(${ts})`);
+    return {
+      exactMap: cached.exactMap || {},
+      wildcardRules: cached.wildcardRules || [],
+      origin: "cache",
+    };
+  }
+  return null;
 }
 
 function readCache(key, $) {
