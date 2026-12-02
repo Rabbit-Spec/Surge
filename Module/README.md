@@ -9,9 +9,17 @@
 
 ---
 
+## 📢 Telegram 频道
+
+想第一时间获取 Surge 配置、模块与分流规则的更新通知，欢迎订阅频道。
+
+👉 [点击加入 Telegram 频道](https://t.me/RabbitSpec)
+
+---
+
 ## ☕ 赞助与支持
 
-如果你觉得 **Rabbit-Spec** 的「Surge自用配置以及模块和脚本」对你有帮助，欢迎请我喝杯咖啡。
+如果你觉得 **Rabbit-Spec** 的「Surge自用配置以及模块和脚本」项目对你有帮助，欢迎请我喝杯咖啡。
 
 👉 [点击前往爱发电支持我](https://ifdian.net/a/Rabbit-Spec)
 

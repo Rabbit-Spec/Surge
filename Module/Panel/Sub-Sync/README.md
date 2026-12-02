@@ -39,6 +39,24 @@
 ## 作者
 **Rabbit-Spec**
 
+---
+
+## 📢 Telegram 频道
+
+想第一时间获取 Surge 配置、模块与分流规则的更新通知，欢迎订阅频道。
+
+👉 [点击加入 Telegram 频道](https://t.me/RabbitSpec)
+
+---
+
+## ☕ 赞助与支持
+
+如果你觉得 **Rabbit-Spec** 的「Surge自用配置以及模块和脚本」项目对你有帮助，欢迎请我喝杯咖啡。
+
+👉 [点击前往爱发电支持我](https://ifdian.net/a/Rabbit-Spec)
+
+---
+
 ## 我用的机场
 **我用着好用不代表你用着也好用，如果想要入手的话，建议先买一个月体验一下。任何机场都有跑路的可能。**<br>
 > **「Nexitally」:** [佩奇家主站，一家全线中转线路的高端机场，延迟低速度快。](https://nxonearth.com/signupbyemail.aspx?MemberCode=0b532ff85dda43e595fb1ae17843ae6d20211110231626) <br>
