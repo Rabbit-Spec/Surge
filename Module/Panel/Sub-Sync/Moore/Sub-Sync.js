@@ -1,7 +1,7 @@
 /**
  * Sub-Sync
  * 更新日期：2026.12.02
- * 版本：0.0.8
+ * 版本：0.0.9
  * 统一处理 Surge http-request（/nodes.list、/module.sgmodule）与 Panel 面板展示
  * 固定直连请求上游订阅，拦截开关关闭时的异常响应并保护本地缓存与节点不被覆盖
  */
@@ -217,22 +217,12 @@ function detectNonConfigError(res, raw) {
   if (!res.ok) {
     return res.error;
   }
-  const contentType = getHeader(res.headers, 'content-type');
-  if (/text\/html|application\/xhtml/i.test(contentType)) {
-    return '返回了 HTML 网页（请检查订阅开关）';
-  }
-  if (/application\/json/i.test(contentType)) {
-    return '返回了 JSON 响应（请检查订阅开关）';
-  }
   const trimmed = raw.trim();
   if (!trimmed) {
     return '返回内容为空';
   }
   const head = trimmed.slice(0, 512);
-  if (
-    /^(?:<!doctype|<html|<head|<body|<script|<meta|<div|<h[1-6]|<\?xml)/i.test(head) ||
-    /<html|<!doctype/i.test(raw)
-  ) {
+  if (/^(?:<!--[\s\S]*?-->\s*)*(?:<!doctype|<html|<head|<body|<script|<meta|<div|<h[1-6]|<\?xml)/i.test(head)) {
     return '返回了 HTML 网页（请检查订阅开关）';
   }
   if (/^[\[{]/.test(trimmed)) {
