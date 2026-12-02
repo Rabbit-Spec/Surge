@@ -11,5 +11,5 @@ sub.sync = 198.18.0.1
 Sub-Sync-Panel = script-name=Sub-Sync-Panel, title="Sub-Sync · 待同步", content="点击右上角刷新同步缓存", icon="arrow.triangle.2.circlepath.circle", icon-color="#0A84FF"
 
 [Script]
-Sub-Sync-Panel = type=generic, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync-Panel.js, timeout=30, argument="{{{url}}}"
-Sub-Sync = type=http-request, pattern=^http://sub\.sync/(module\.sgmodule|nodes\.list)$, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync.js, timeout=30, argument="{{{url}}}|||{{{doh}}}|||{{{merge_mode}}}"
+Sub-Sync-Panel = type=generic, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync.js, timeout=30, argument="{{{url}}}|||{{{doh}}}|||{{{merge_mode}}}"
+Sub-Sync = type=http-request, pattern=^http://sub\.sync/(module\.sgmodule|nodes\.list)(?:\?.*)?$, script-path=https://raw.githubusercontent.com/Rabbit-Spec/Surge/Master/Module/Panel/Sub-Sync/Moore/Sub-Sync.js, timeout=30, argument="{{{url}}}|||{{{doh}}}|||{{{merge_mode}}}"
