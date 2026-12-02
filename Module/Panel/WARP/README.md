@@ -1,3 +1,4 @@
+<a href="https://ifdian.net/a/Rabbit-Spec"><img src="https://img.shields.io/badge/Support-爱发电-orange.svg?style=flat-square&logo=afdian" alt="Support on Afdian"></a> <a href="https://t.me/RabbitSpec"><img src="https://img.shields.io/badge/Telegram-我的频道-26A5E4.svg?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Channel"></a>
 <h1 align="center">1.1.1.1 by Cloudflare with WARP</h1>
 
 <h4 align="center">检测并配置WARP+服务</h4>
