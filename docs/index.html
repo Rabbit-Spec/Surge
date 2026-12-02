@@ -4,21 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a84ff'/%3E%3Cpath d='M35 12L18 35h13l-2 17 17-23H33l2-17z' fill='%23ffffff'/%3E%3C/svg%3E" />
   <title>Rabbit-Spec Surge 部署</title>
   <style>
     :root {
       /* 默认深色模式 (Apple Dark Mode) */
       --bg: #000000;
-      --surface: rgba(28, 28, 30, 0.82);
-      --surface-hover: rgba(36, 36, 39, 0.88);
-      --note-bg: rgba(28, 28, 30, 0.65);
-      --segmented-bg: rgba(28, 28, 30, 0.85);
+      --surface: rgba(28, 28, 30, 0.84);
+      --surface-hover: rgba(36, 36, 39, 0.9);
+      --note-bg: rgba(28, 28, 30, 0.68);
+      --segmented-bg: rgba(28, 28, 30, 0.86);
       --segmented-thumb: #3a3a3c;
       --thumb-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(0, 0, 0, 0.2);
       --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
       --text-primary: #f5f5f7;
       --text-secondary: #98989d;
-      --text-tertiary: #6e6e73;
+      --text-tertiary: #8e8e93;
       --code-bg: rgba(255, 255, 255, 0.08);
       --code-text: #e5e5ea;
       --blue: #0a84ff;
@@ -26,13 +29,16 @@
       --blue-pressed: #0071e3;
       --green: #30d158;
       --green-badge-text: #000000;
+      --amber: #ff9f0a;
+      --amber-bg: rgba(255, 159, 10, 0.12);
+      --amber-border: rgba(255, 159, 10, 0.3);
       --separator: rgba(255, 255, 255, 0.09);
       --hairline: rgba(255, 255, 255, 0.14);
-      --hud-bg: rgba(44, 44, 46, 0.82);
+      --hud-bg: rgba(44, 44, 46, 0.86);
       --hud-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
       --dot-color: rgba(255, 255, 255, 0.045);
-      --aurora-1: rgba(10, 132, 255, 0.18);
-      --aurora-2: rgba(94, 92, 230, 0.14);
+      --aurora-1: rgba(10, 132, 255, 0.15);
+      --aurora-2: rgba(94, 92, 230, 0.12);
       --tip-bg: rgba(10, 132, 255, 0.1);
       --tip-border: rgba(10, 132, 255, 0.24);
 
@@ -45,16 +51,16 @@
     @media (prefers-color-scheme: light) {
       :root {
         --bg: #f5f5f7;
-        --surface: rgba(255, 255, 255, 0.86);
+        --surface: rgba(255, 255, 255, 0.88);
         --surface-hover: rgba(255, 255, 255, 0.96);
-        --note-bg: rgba(255, 255, 255, 0.72);
+        --note-bg: rgba(255, 255, 255, 0.76);
         --segmented-bg: rgba(118, 118, 128, 0.12);
         --segmented-thumb: #ffffff;
         --thumb-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.06);
         --card-shadow: 0 4px 18px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
         --text-primary: #1d1d1f;
         --text-secondary: #6e6e73;
-        --text-tertiary: #86868b;
+        --text-tertiary: #6e6e73;
         --code-bg: rgba(0, 0, 0, 0.055);
         --code-text: #1d1d1f;
         --blue: #007aff;
@@ -62,13 +68,16 @@
         --blue-pressed: #0062cc;
         --green: #34c759;
         --green-badge-text: #ffffff;
+        --amber: #c97500;
+        --amber-bg: rgba(255, 149, 0, 0.1);
+        --amber-border: rgba(255, 149, 0, 0.28);
         --separator: rgba(0, 0, 0, 0.07);
         --hairline: rgba(0, 0, 0, 0.12);
-        --hud-bg: rgba(255, 255, 255, 0.82);
+        --hud-bg: rgba(255, 255, 255, 0.88);
         --hud-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
         --dot-color: rgba(0, 0, 0, 0.04);
-        --aurora-1: rgba(0, 122, 255, 0.11);
-        --aurora-2: rgba(88, 86, 214, 0.08);
+        --aurora-1: rgba(0, 122, 255, 0.09);
+        --aurora-2: rgba(88, 86, 214, 0.07);
         --tip-bg: rgba(0, 122, 255, 0.07);
         --tip-border: rgba(0, 122, 255, 0.2);
       }
@@ -79,14 +88,24 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
     body {
       margin: 0;
-      padding: 44px 18px 72px;
+      padding:
+        calc(36px + env(safe-area-inset-top))
+        calc(18px + env(safe-area-inset-right))
+        calc(68px + env(safe-area-inset-bottom))
+        calc(18px + env(safe-area-inset-left));
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
       background-color: var(--bg);
       color: var(--text-primary);
       line-height: 1.55;
       min-height: 100vh;
+      min-height: 100dvh;
       overflow-x: hidden;
       position: relative;
       transition: background-color 0.35s ease, color 0.35s ease;
@@ -94,7 +113,7 @@
       -moz-osx-font-smoothing: grayscale;
     }
 
-    /* 背景微点阵与 macOS 呼吸感流体光场 */
+    /* 背景微点阵与静态柔和光场（避免 blur + 持续动画叠加毛玻璃带来的 GPU 开销） */
     .bg-canvas {
       position: fixed;
       inset: 0;
@@ -115,38 +134,22 @@
     .aurora {
       position: absolute;
       border-radius: 50%;
-      filter: blur(90px);
-      will-change: transform;
     }
 
     .aurora-1 {
-      width: 520px;
-      height: 420px;
-      top: -140px;
-      left: calc(50% - 340px);
-      background: radial-gradient(circle, var(--aurora-1) 0%, transparent 70%);
-      animation: driftPrimary 24s ease-in-out infinite alternate;
+      width: 760px;
+      height: 620px;
+      top: -240px;
+      left: calc(50% - 440px);
+      background: radial-gradient(ellipse at center, var(--aurora-1) 0%, transparent 68%);
     }
 
     .aurora-2 {
-      width: 460px;
-      height: 380px;
-      top: 220px;
-      right: calc(50% - 320px);
-      background: radial-gradient(circle, var(--aurora-2) 0%, transparent 70%);
-      animation: driftSecondary 30s ease-in-out infinite alternate;
-    }
-
-    @keyframes driftPrimary {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      50% { transform: translate3d(48px, 28px, 0) scale(1.06); }
-      100% { transform: translate3d(-20px, 52px, 0) scale(0.98); }
-    }
-
-    @keyframes driftSecondary {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      50% { transform: translate3d(-44px, -24px, 0) scale(1.05); }
-      100% { transform: translate3d(24px, -46px, 0) scale(0.97); }
+      width: 700px;
+      height: 580px;
+      top: 140px;
+      right: calc(50% - 420px);
+      background: radial-gradient(ellipse at center, var(--aurora-2) 0%, transparent 68%);
     }
 
     .wrap {
@@ -154,7 +157,7 @@
       margin: 0 auto;
     }
 
-    /* 轻量级原生入场动画（严格隔离，不被交互类覆盖） */
+    /* 轻量级原生入场动画 */
     .stagger {
       opacity: 0;
       transform: translateY(10px);
@@ -177,7 +180,7 @@
 
     /* 顶部标题区 */
     .header {
-      margin-bottom: 24px;
+      margin-bottom: 22px;
     }
 
     .eyebrow {
@@ -202,14 +205,41 @@
     .sub {
       color: var(--text-secondary);
       font-size: 14px;
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       letter-spacing: -0.01em;
+    }
+
+    /* 进度状态与重置 */
+    .progress-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      min-height: 20px;
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .reset-btn {
+      border: none;
+      background: transparent;
+      color: var(--blue);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 4px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .reset-btn:hover {
+      text-decoration: underline;
     }
 
     /* 极简进度条 */
     .progress-bar {
       width: 100%;
-      height: 2.5px;
+      height: 3px;
       background: var(--separator);
       border-radius: 2px;
       overflow: hidden;
@@ -223,6 +253,31 @@
       transition: width 0.45s var(--spring-snappy);
     }
 
+    /* 内置浏览器警告栏 */
+    .webview-tip {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      background: var(--amber-bg);
+      border: 0.5px solid var(--amber-border);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+
+    .webview-tip[hidden] {
+      display: none;
+    }
+
+    .webview-tip svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: var(--amber);
+    }
+
     /* macOS 原生分段控制器 (Segmented Control) */
     .segmented {
       position: relative;
@@ -234,7 +289,7 @@
       -webkit-backdrop-filter: blur(20px);
       border-radius: 10px;
       border: 0.5px solid var(--separator);
-      margin-bottom: 14px;
+      margin-bottom: 8px;
       user-select: none;
     }
 
@@ -268,6 +323,7 @@
       padding: 7px 10px;
       border-radius: 7.5px;
       cursor: pointer;
+      white-space: nowrap;
       transition: color 0.22s ease, transform 0.16s var(--spring-snappy);
     }
 
@@ -278,6 +334,13 @@
     .seg-btn.active {
       color: var(--text-primary);
       font-weight: 600;
+    }
+
+    .source-hint {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      margin: 0 2px 14px;
+      line-height: 1.45;
     }
 
     /* 前置条件提示栏 */
@@ -348,14 +411,23 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 21px;
-      height: 21px;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: none;
       border-radius: 50%;
+      font-family: inherit;
       font-size: 12px;
       font-weight: 600;
       background: var(--code-bg);
       color: var(--text-secondary);
+      cursor: pointer;
+      flex-shrink: 0;
       transition: background-color 0.3s var(--spring-snappy), color 0.3s ease, transform 0.3s var(--spring-snappy);
+    }
+
+    .step-badge:active {
+      transform: scale(0.92);
     }
 
     .card.done .step-badge {
@@ -371,6 +443,7 @@
       background: var(--code-bg);
       padding: 2px 8px;
       border-radius: 6px;
+      flex-shrink: 0;
       transition: opacity 0.2s ease, transform 0.22s var(--spring-snappy), background-color 0.3s ease;
     }
 
@@ -458,6 +531,45 @@
       border-color: rgba(48, 209, 88, 0.35);
     }
 
+    /* 折叠原始链接预览 */
+    .url-preview {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .url-preview summary {
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .url-preview summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .url-preview summary:hover {
+      color: var(--text-secondary);
+    }
+
+    .url-preview code {
+      display: block;
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      word-break: break-all;
+      user-select: all;
+      -webkit-user-select: all;
+    }
+
     /* 底部指引区块 */
     .note {
       background: var(--note-bg);
@@ -495,6 +607,9 @@
       position: fixed;
       bottom: max(24px, env(safe-area-inset-bottom));
       left: 50%;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
       transform: translate(-50%, 16px) scale(0.96);
       background: var(--hud-bg);
       backdrop-filter: blur(24px) saturate(180%);
@@ -534,82 +649,120 @@
     <div class="aurora aurora-2"></div>
   </div>
 
-  <div class="wrap">
+  <main class="wrap">
     <header class="header stagger">
       <div class="eyebrow">LOCAL DIRECT SYNC</div>
       <h1>Rabbit-Spec Surge 一键部署</h1>
-      <p class="sub">按顺序点击以下 3 步，订阅全程在本地直连拉取，不经过第三方服务器。</p>
-      <div class="progress-bar">
+      <p class="sub">按顺序完成以下 3 步，订阅全程在本地直连拉取，不经过第三方服务器。</p>
+      <div class="progress-meta">
+        <span id="progress-text">已完成 0 / 3</span>
+        <button type="button" class="reset-btn" id="btn-reset" hidden>重置进度</button>
+      </div>
+      <div
+        class="progress-bar"
+        id="progress-bar"
+        role="progressbar"
+        aria-label="部署进度"
+        aria-valuemin="0"
+        aria-valuemax="3"
+        aria-valuenow="0"
+      >
         <div class="progress-fill" id="progress-fill"></div>
       </div>
     </header>
 
-    <div class="segmented stagger s-1" id="segmented" data-mode="raw" role="tablist">
-      <div class="segmented-thumb"></div>
-      <button class="seg-btn active" id="src-raw" type="button" onclick="setSource('raw', true)">GitHub Raw（实时最新）</button>
-      <button class="seg-btn" id="src-cdn" type="button" onclick="setSource('cdn', true)">jsDelivr 加速（大陆冷启动）</button>
+    <div class="webview-tip" id="webview-tip" role="alert" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <div><strong>内置浏览器受限：</strong>当前处于应用内浏览器，无法直接唤起 Surge，请点击右上角选择「在 Safari 中打开」，或复制下方原始链接手动导入。</div>
     </div>
 
+    <div class="segmented stagger s-1" id="segmented" data-mode="raw" role="tablist" aria-label="下载源选择">
+      <div class="segmented-thumb" aria-hidden="true"></div>
+      <button class="seg-btn active" id="src-raw" type="button" role="tab" aria-selected="true" data-source="raw">GitHub Raw</button>
+      <button class="seg-btn" id="src-cdn" type="button" role="tab" aria-selected="false" data-source="cdn">jsDelivr 加速</button>
+    </div>
+    <p class="source-hint stagger s-1" id="source-hint">当前源：GitHub Raw（实时最新）</p>
+
     <div class="prereq-tip stagger s-2" role="note">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
       <div><strong>前置提示：</strong>请提前打开 Surge 的 <strong>脚本（Scripting）</strong> 功能总开关，否则本地订阅同步与模块生成将无法生效。</div>
     </div>
 
     <section class="card stagger s-3" id="card-1">
       <div class="step-top">
-        <div class="step-title"><span class="step-badge" id="badge-1">1</span>导入主配置并启动 Surge</div>
+        <div class="step-title">
+          <button type="button" class="step-badge" id="badge-1" data-toggle-step="1" aria-label="切换步骤 1 完成状态" aria-pressed="false">1</button>
+          <span>导入主配置并启动 Surge</span>
+        </div>
         <span class="source-tag" id="tag-1">GitHub Raw</span>
       </div>
       <div class="step-desc">导入 <code>SAMPLE.conf</code> 后，在 Surge 中选中该配置并启动。</div>
       <div class="actions">
-        <a class="btn-primary" id="btn-config" href="#" onclick="markDone(1, '正在唤起 Surge 导入主配置')">一键导入主配置</a>
-        <button class="btn-copy" type="button" title="复制配置文件链接" onclick="copyRawUrl('config', this)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <a class="btn-primary" id="btn-config" href="#" data-step="1" data-hud="正在唤起 Surge 导入主配置">一键导入主配置</a>
+        <button class="btn-copy" type="button" title="复制主配置原始链接" aria-label="复制主配置原始链接" data-copy="config" data-step="1">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
+      <details class="url-preview" id="preview-wrap-1">
+        <summary>查看原始链接</summary>
+        <code id="preview-url-1"></code>
+      </details>
     </section>
 
     <section class="card stagger s-4" id="card-2">
       <div class="step-top">
-        <div class="step-title"><span class="step-badge" id="badge-2">2</span>安装 Sub-Sync 订阅同步模块</div>
+        <div class="step-title">
+          <button type="button" class="step-badge" id="badge-2" data-toggle-step="2" aria-label="切换步骤 2 完成状态" aria-pressed="false">2</button>
+          <span>安装 Sub-Sync 订阅同步模块</span>
+        </div>
         <span class="source-tag" id="tag-2">GitHub Raw</span>
       </div>
-      <div class="step-desc">安装后开启模块，在 Sub-Sync 模块 - 编辑参数 <code>url</code> 中粘贴机场的 Surge 托管链接（需开启机场后台订阅开关）。</div>
+      <div class="step-desc">安装后开启模块，在 Sub-Sync 模块 - 编辑参数 <code>url</code> 中粘贴机场的 Surge 托管链接（首次同步需开启订阅开关）。</div>
       <div class="actions">
-        <a class="btn-primary" id="btn-mod-a" href="#" onclick="markDone(2, '正在唤起 Surge 安装同步模块')">一键安装 Sub-Sync 模块</a>
-        <button class="btn-copy" type="button" title="复制模块 A 链接" onclick="copyRawUrl('modA', this)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <a class="btn-primary" id="btn-mod-a" href="#" data-step="2" data-hud="正在唤起 Surge 安装同步模块">一键安装 Sub-Sync 模块</a>
+        <button class="btn-copy" type="button" title="复制 Sub-Sync 模块原始链接" aria-label="复制 Sub-Sync 模块原始链接" data-copy="modA" data-step="2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
+      <details class="url-preview" id="preview-wrap-2">
+        <summary>查看原始链接</summary>
+        <code id="preview-url-2"></code>
+      </details>
     </section>
 
     <section class="card stagger s-5" id="card-3">
       <div class="step-top">
-        <div class="step-title"><span class="step-badge" id="badge-3">3</span>安装 DoH &amp; Host 同步模块</div>
+        <div class="step-title">
+          <button type="button" class="step-badge" id="badge-3" data-toggle-step="3" aria-label="切换步骤 3 完成状态" aria-pressed="false">3</button>
+          <span>安装 DoH &amp; Host 同步模块</span>
+        </div>
         <span class="source-tag">本地生成</span>
       </div>
-      <div class="step-desc">优先读取本地同步缓存（无缓存时自动直连拉取），仅注入 <code>encrypted-dns-server</code> 与 <code>[Host]</code>，不覆盖主配置 <code>dns-server</code>。</div>
+      <div class="step-desc">优先复用 60 秒内本地缓存，超期自动直连拉取；上游拉取失败时自动降级沿用旧缓存，仅注入 <code>encrypted-dns-server</code> 与 <code>[Host]</code>，不覆盖主配置 <code>dns-server</code>。</div>
       <div class="actions">
-        <a class="btn-primary" id="btn-mod-b" href="surge:///install-module?url=http%3A%2F%2Fsub.sync%2Fmodule.sgmodule" onclick="markDone(3, '正在唤起 Surge 安装 DoH & Host 模块')">一键安装 DoH &amp; Host 模块</a>
-        <button class="btn-copy" type="button" title="复制模块 B 链接" onclick="copyRawUrl('modB', this)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <a class="btn-primary" id="btn-mod-b" href="surge:///install-module?url=http%3A%2F%2Fsub.sync%2Fmodule.sgmodule" data-step="3" data-hud="正在唤起 Surge 安装 DoH &amp; Host 模块">一键安装 DoH &amp; Host 模块</a>
+        <button class="btn-copy" type="button" title="复制 DoH &amp; Host 模块链接" aria-label="复制 DoH &amp; Host 模块链接" data-copy="modB" data-step="3">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
+      <details class="url-preview" id="preview-wrap-3">
+        <summary>查看原始链接</summary>
+        <code id="preview-url-3">http://sub.sync/module.sgmodule</code>
+      </details>
     </section>
 
     <footer class="note stagger s-6">
-      <span class="note-title">日常手动更新流程</span>
+      <span class="note-title">日常更新流程</span>
       <ol>
         <li>临时开启机场后台订阅开关；</li>
-        <li>在 Surge <strong>外部资源</strong> 中刷新 <code>我的节点</code>（同步更新节点并写入本地缓存）；</li>
-        <li>立即关闭机场后台订阅开关；</li>
-        <li>在 <strong>模块</strong> 列表中点击更新 <code>Sub-Sync DoH &amp; Host</code>（直接读取本地缓存生效）。</li>
+        <li>点击 <code>Sub-Sync</code> 面板右上角刷新同步缓存（60 秒内更新外部资源可直接使用面板缓存），或在 <strong>外部资源</strong> 中直接更新；</li>
+        <li>立即关闭机场后台订阅开关（开关关闭后 <code>Sub-Sync DoH &amp; Host</code> 超期刷新失败会自动降级沿用旧缓存）。</li>
       </ol>
       <div class="note-foot">适用环境：Surge iOS / Surge Mac 6.7.0+</div>
     </footer>
-  </div>
+  </main>
 
-  <div class="hud" id="hud"></div>
+  <div class="hud" id="hud" role="status" aria-live="polite"></div>
 
   <script>
     const BASES = {
@@ -619,13 +772,44 @@
 
     const CONFIG_PATH = '/Conf/Spec/SAMPLE.conf';
     const MOD_A_PATH = '/Module/Panel/Sub-Sync/Moore/Sub-Sync.sgmodule';
+    const MOD_B_URL = 'http://sub.sync/module.sgmodule';
 
-    let currentMode = 'raw';
+    const STORAGE_MODE_KEY = 'subsync_deploy_mode';
+    const STORAGE_STEPS_KEY = 'subsync_deploy_steps';
+
+    const SOURCE_HINTS = {
+      raw: '当前源：GitHub Raw（实时最新）',
+      cdn: '当前源：jsDelivr CDN（大陆冷启动导入；模块内脚本仍指向 GitHub Raw，导入后需保持可直连或开启代理）'
+    };
+
+    const COPY_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+    let currentMode = null;
     const completedSteps = new Set();
     let hudTimer = null;
+    let switchTimer = null;
+    const copyTimers = new WeakMap();
 
-    const COPY_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-    const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+    const isInAppWebView = /MicroMessenger|QQ\/|Weibo/i.test(
+      (typeof navigator !== 'undefined' && navigator.userAgent) || ''
+    );
+
+    function safeGetStorage(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        window.localStorage.setItem(key, value);
+      } catch (e) {
+        // Ignore storage quota or private mode errors
+      }
+    }
 
     function showHud(text) {
       const hud = document.getElementById('hud');
@@ -635,22 +819,44 @@
       hudTimer = setTimeout(() => hud.classList.remove('show'), 2200);
     }
 
+    function getUrlByType(type) {
+      const base = BASES[currentMode || 'raw'];
+      if (type === 'config') return base + CONFIG_PATH;
+      if (type === 'modA') return base + MOD_A_PATH;
+      return MOD_B_URL;
+    }
+
     function setSource(mode, notify = false) {
+      if (mode !== 'raw' && mode !== 'cdn') mode = 'raw';
+      if (mode === currentMode && notify) return;
       currentMode = mode;
-      const base = BASES[mode];
-      document.getElementById('btn-config').href = 'surge:///install-config?url=' + encodeURIComponent(base + CONFIG_PATH);
-      document.getElementById('btn-mod-a').href = 'surge:///install-module?url=' + encodeURIComponent(base + MOD_A_PATH);
+      safeSetStorage(STORAGE_MODE_KEY, mode);
+
+      const configUrl = getUrlByType('config');
+      const modAUrl = getUrlByType('modA');
+
+      document.getElementById('btn-config').href = 'surge:///install-config?url=' + encodeURIComponent(configUrl);
+      document.getElementById('btn-mod-a').href = 'surge:///install-module?url=' + encodeURIComponent(modAUrl);
+      document.getElementById('preview-url-1').textContent = configUrl;
+      document.getElementById('preview-url-2').textContent = modAUrl;
+      document.getElementById('preview-url-3').textContent = MOD_B_URL;
 
       document.getElementById('segmented').setAttribute('data-mode', mode);
-      document.getElementById('src-raw').classList.toggle('active', mode === 'raw');
-      document.getElementById('src-cdn').classList.toggle('active', mode === 'cdn');
+      const rawBtn = document.getElementById('src-raw');
+      const cdnBtn = document.getElementById('src-cdn');
+      rawBtn.classList.toggle('active', mode === 'raw');
+      cdnBtn.classList.toggle('active', mode === 'cdn');
+      rawBtn.setAttribute('aria-selected', String(mode === 'raw'));
+      cdnBtn.setAttribute('aria-selected', String(mode === 'cdn'));
+      document.getElementById('source-hint').textContent = SOURCE_HINTS[mode];
 
       const label = mode === 'raw' ? 'GitHub Raw' : 'jsDelivr CDN';
       const tags = [document.getElementById('tag-1'), document.getElementById('tag-2')];
 
+      clearTimeout(switchTimer);
       if (notify) {
         tags.forEach(tag => tag.classList.add('switching'));
-        setTimeout(() => {
+        switchTimer = setTimeout(() => {
           tags.forEach(tag => {
             tag.textContent = label;
             tag.classList.remove('switching');
@@ -658,42 +864,183 @@
         }, 140);
         showHud(mode === 'raw' ? '已切换至 GitHub Raw 实时源' : '已切换至 jsDelivr 加速源');
       } else {
-        tags.forEach(tag => (tag.textContent = label));
+        tags.forEach(tag => {
+          tag.textContent = label;
+          tag.classList.remove('switching');
+        });
       }
+    }
+
+    function renderProgress() {
+      for (const step of [1, 2, 3]) {
+        const done = completedSteps.has(step);
+        const card = document.getElementById('card-' + step);
+        const badge = document.getElementById('badge-' + step);
+        card.classList.toggle('done', done);
+        badge.textContent = done ? '✓' : String(step);
+        badge.setAttribute('aria-pressed', String(done));
+      }
+
+      const count = completedSteps.size;
+      const pct = (count / 3) * 100 + '%';
+      document.getElementById('progress-fill').style.width = pct;
+      document.getElementById('progress-bar').setAttribute('aria-valuenow', String(count));
+      document.getElementById('progress-text').textContent = '已完成 ' + count + ' / 3';
+      document.getElementById('btn-reset').hidden = count === 0;
+    }
+
+    function saveSteps() {
+      safeSetStorage(STORAGE_STEPS_KEY, JSON.stringify([...completedSteps]));
     }
 
     function markDone(step, msg) {
       completedSteps.add(step);
-      const card = document.getElementById('card-' + step);
-      const badge = document.getElementById('badge-' + step);
-      card.classList.add('done');
-      badge.textContent = '✓';
-      document.getElementById('progress-fill').style.width = (completedSteps.size / 3) * 100 + '%';
-      showHud(msg);
+      saveSteps();
+      renderProgress();
+      if (msg) showHud(msg);
     }
 
-    async function copyRawUrl(type, btn) {
-      const base = BASES[currentMode];
-      const map = {
-        config: base + CONFIG_PATH,
-        modA: base + MOD_A_PATH,
-        modB: 'http://sub.sync/module.sgmodule'
-      };
+    function toggleStep(step) {
+      if (completedSteps.has(step)) {
+        completedSteps.delete(step);
+        showHud('已取消步骤 ' + step + ' 标记');
+      } else {
+        completedSteps.add(step);
+        showHud('已标记步骤 ' + step + ' 完成');
+      }
+      saveSteps();
+      renderProgress();
+    }
+
+    function resetProgress() {
+      completedSteps.clear();
+      saveSteps();
+      renderProgress();
+      showHud('已重置部署进度');
+    }
+
+    function copyWithTextarea(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      if (typeof ta.setSelectionRange === 'function') {
+        ta.setSelectionRange(0, text.length);
+      }
+      let ok = false;
       try {
-        await navigator.clipboard.writeText(map[type]);
+        ok = Boolean(document.execCommand && document.execCommand('copy'));
+      } catch (e) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    async function copyRawUrl(type, btn, step) {
+      const text = getUrlByType(type);
+      let copied = false;
+
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch (e) {
+          copied = false;
+        }
+      }
+
+      if (!copied) {
+        copied = copyWithTextarea(text);
+      }
+
+      if (copied) {
         btn.classList.add('copied');
         btn.innerHTML = CHECK_SVG;
         showHud('已复制原始链接');
-        setTimeout(() => {
+        const prevTimer = copyTimers.get(btn);
+        if (prevTimer) clearTimeout(prevTimer);
+        const timer = setTimeout(() => {
           btn.classList.remove('copied');
           btn.innerHTML = COPY_SVG;
         }, 1500);
-      } catch (e) {
-        showHud('复制失败，请长按主按钮复制');
+        copyTimers.set(btn, timer);
+      } else {
+        const wrap = document.getElementById('preview-wrap-' + step);
+        if (wrap) wrap.open = true;
+        showHud('复制失败，已展开原始链接请手动复制');
       }
     }
 
-    setSource('raw', false);
+    function init() {
+      if (isInAppWebView) {
+        document.getElementById('webview-tip').hidden = false;
+      }
+
+      const savedMode = safeGetStorage(STORAGE_MODE_KEY);
+      setSource(savedMode === 'cdn' ? 'cdn' : 'raw', false);
+
+      const savedStepsRaw = safeGetStorage(STORAGE_STEPS_KEY);
+      if (savedStepsRaw) {
+        try {
+          const parsed = JSON.parse(savedStepsRaw);
+          if (Array.isArray(parsed)) {
+            for (const item of parsed) {
+              if (item === 1 || item === 2 || item === 3) {
+                completedSteps.add(item);
+              }
+            }
+          }
+        } catch (e) {
+          // Ignore malformed storage
+        }
+      }
+      renderProgress();
+
+      document.querySelectorAll('[data-source]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setSource(btn.getAttribute('data-source'), true);
+        });
+      });
+
+      document.querySelectorAll('.btn-primary[data-step]').forEach(link => {
+        link.addEventListener('click', event => {
+          if (isInAppWebView) {
+            event.preventDefault();
+            showHud('请先在 Safari 中打开后再唤起 Surge');
+            return;
+          }
+          const step = Number(link.getAttribute('data-step'));
+          const msg = link.getAttribute('data-hud') || '';
+          markDone(step, msg);
+        });
+      });
+
+      document.querySelectorAll('[data-toggle-step]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          toggleStep(Number(btn.getAttribute('data-toggle-step')));
+        });
+      });
+
+      document.querySelectorAll('.btn-copy[data-copy]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          copyRawUrl(
+            btn.getAttribute('data-copy'),
+            btn,
+            Number(btn.getAttribute('data-step'))
+          );
+        });
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', resetProgress);
+    }
+
+    init();
   </script>
 </body>
 </html>
