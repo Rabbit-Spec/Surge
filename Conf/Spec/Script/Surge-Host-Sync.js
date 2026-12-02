@@ -1,8 +1,8 @@
 /**
  * Sub-Store 节点 [Host] 替换脚本
- * 功能：每次更新订阅时自动拉取 Surge 原文，解析 [Host] 段并替换剩余节点的 p.server
+ * 功能：每次更新订阅时自动拉取 Surge 原文，解析 [Host] 段并替换剩余节点的 p.server；节点为空时回退上次替换后的缓存节点
  * 作者：https://github.com/Rabbit-Spec
- * 版本：0.0.2
+ * 版本：0.0.4
  */
 
 const TLS_PROTOCOLS = new Set(["trojan", "anytls", "hysteria", "hysteria2", "tuic", "juicity"]);
@@ -10,10 +10,6 @@ const IGNORED_HOST_KEYS = new Set(["localhost", "*.local"]);
 const IGNORED_HOST_VALUES = new Set(["0.0.0.0", "::", "127.0.0.1", "::1", "localhost"]);
 
 async function operator(proxies = [], targetPlatform, context) {
-  if (!Array.isArray(proxies) || proxies.length === 0) {
-    return proxies;
-  }
-
   const $ = $substore;
   const sources = [];
   for (const [key, value] of Object.entries(context?.source || {})) {
@@ -23,14 +19,32 @@ async function operator(proxies = [], targetPlatform, context) {
   }
 
   if (sources.length === 0) {
-    return proxies;
+    return Array.isArray(proxies) ? proxies : [];
   }
 
-  // 单订阅模式：直接作用于剩余全部节点
+  const hasProxies = Array.isArray(proxies) && proxies.length > 0;
+
+  // 单订阅模式：直接作用于剩余全部节点，或为空时回退缓存节点
   if (sources.length === 1) {
     const { key, meta } = sources[0];
+    const proxiesCacheKey = `substore_host_sync_proxies_${key}`;
+
+    if (!hasProxies) {
+      const cached = readCache(proxiesCacheKey, $);
+      if (Array.isArray(cached?.proxies) && cached.proxies.length > 0) {
+        const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
+        console.log(`[HostSync][${key}] 当前节点为空，回退上次缓存节点(${cached.proxies.length} 个, ${ts})`);
+        return cached.proxies;
+      }
+      console.log(`[HostSync][${key}] 当前节点为空，无可用节点缓存`);
+      return [];
+    }
+
     const hostMap = await fetchHostMap($, key, meta);
     if (!hasRules(hostMap)) {
+      if (hostMap !== null && !readCache(proxiesCacheKey, $)) {
+        writeCache(proxiesCacheKey, { updatedAt: Date.now(), proxies }, $);
+      }
       return proxies;
     }
 
@@ -40,11 +54,26 @@ async function operator(proxies = [], targetPlatform, context) {
       return p;
     });
 
+    writeCache(proxiesCacheKey, { updatedAt: Date.now(), proxies: result }, $);
     console.log(`[HostSync][${key}] 共 ${proxies.length} 个节点，替换 ${replaced} 个`);
     return result;
   }
 
-  // 组合订阅模式：仅拉取筛选后仍有节点的子订阅，按 p.subName 隔离替换
+  // 组合订阅模式：仅拉取筛选后仍有节点的子订阅，按 p.subName 隔离替换，或为空时回退缓存节点
+  const colName = context?.source?._collection?.name || sources.map((s) => s.key).sort().join(",");
+  const proxiesCacheKey = `substore_host_sync_proxies_col_${colName}`;
+
+  if (!hasProxies) {
+    const cached = readCache(proxiesCacheKey, $);
+    if (Array.isArray(cached?.proxies) && cached.proxies.length > 0) {
+      const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
+      console.log(`[HostSync][Collection] 当前节点为空，回退上次缓存节点(${cached.proxies.length} 个, ${ts})`);
+      return cached.proxies;
+    }
+    console.log("[HostSync][Collection] 当前节点为空，无可用节点缓存");
+    return [];
+  }
+
   const activeSubs = new Set(proxies.map((p) => p?.subName).filter(Boolean));
   const activeSources = sources.filter((s) => activeSubs.has(s.key));
   if (activeSources.length === 0) {
@@ -72,6 +101,7 @@ async function operator(proxies = [], targetPlatform, context) {
     return p;
   });
 
+  writeCache(proxiesCacheKey, { updatedAt: Date.now(), proxies: result }, $);
   console.log(`[HostSync][Collection] 共 ${proxies.length} 个节点，替换 ${replaced} 个`);
   return result;
 }
@@ -109,28 +139,68 @@ async function fetchHostMap($, subKey, subMeta) {
 
     const parsed = parseSurgeHostSection(body);
     if (hasRules(parsed)) {
-      try {
-        $.write(JSON.stringify({ updatedAt: Date.now(), ...parsed }), cacheKey);
-      } catch (_) {}
+      writeCache(cacheKey, { updatedAt: Date.now(), ...parsed }, $);
+      return parsed;
     }
+
+    const cached = readCache(cacheKey, $);
+    if (hasRules(cached)) {
+      const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
+      console.log(`[HostSync][${subKey}] 本次响应无有效 [Host]，回退缓存(${ts})`);
+      return {
+        exactMap: cached.exactMap || {},
+        wildcardRules: cached.wildcardRules || [],
+      };
+    }
+
     return parsed;
   } catch (err) {
-    try {
-      const cached = $.read(cacheKey);
-      if (cached) {
-        const data = JSON.parse(cached);
-        const ts = data.updatedAt ? new Date(data.updatedAt).toISOString() : "unknown";
-        console.log(`[HostSync][${subKey}] 拉取失败(${err?.message || err})，回退缓存(${ts})`);
-        return {
-          exactMap: data.exactMap || {},
-          wildcardRules: data.wildcardRules || [],
-        };
-      }
-    } catch (_) {}
+    const cached = readCache(cacheKey, $);
+    if (hasRules(cached)) {
+      const ts = cached.updatedAt ? new Date(cached.updatedAt).toISOString() : "unknown";
+      console.log(`[HostSync][${subKey}] 拉取失败(${err?.message || err})，回退缓存(${ts})`);
+      return {
+        exactMap: cached.exactMap || {},
+        wildcardRules: cached.wildcardRules || [],
+      };
+    }
 
     console.log(`[HostSync][${subKey}] 拉取失败(${err?.message || err})，无可用缓存`);
     return null;
   }
+}
+
+function readCache(key, $) {
+  try {
+    let raw = null;
+    if (typeof $persistentStore !== "undefined" && typeof $persistentStore.read === "function") {
+      raw = $persistentStore.read(key);
+    }
+    if (!raw && $ && typeof $.read === "function") {
+      raw = $.read(`#${key}`) ?? $.read(key);
+    }
+    if (!raw) return null;
+    return typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch (err) {
+    console.log(`[HostSync] 读取缓存失败(${key}): ${err?.message || err}`);
+    return null;
+  }
+}
+
+function writeCache(key, data, $) {
+  try {
+    const str = JSON.stringify(data);
+    if (typeof $persistentStore !== "undefined" && typeof $persistentStore.write === "function") {
+      const ok = $persistentStore.write(str, key);
+      if (ok) return true;
+    }
+    if ($ && typeof $.write === "function") {
+      return Boolean($.write(str, `#${key}`));
+    }
+  } catch (err) {
+    console.log(`[HostSync] 写入缓存失败(${key}): ${err?.message || err}`);
+  }
+  return false;
 }
 
 function hasRules(hostMap) {
