@@ -79,7 +79,18 @@ const HOST_BLACKLIST = [
 const rawArg = typeof $argument === 'string' ? $argument : '';
 const parts = rawArg.split('|||');
 const subUrl = (parts[0] || '').trim();
-const isValidUrl = /^https?:\/\//i.test(subUrl);
+const isValidUrl = (() => {
+  if (!/^https?:\/\//i.test(subUrl)) return false;
+  try {
+    const host = new URL(subUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (INVALID_HOSTS.has(host) || host.endsWith('.local')) return false;
+    if (/^(10\.|127\.|0\.|169\.254\.|192\.168\.)/.test(host)) return false;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+})();
 const enableDoh = (parts[1] || 'true').trim().toLowerCase() !== 'false';
 const rawMergeMode = (parts[2] || 'override').trim().toLowerCase();
 const mergeMode = VALID_MERGE_MODES.has(rawMergeMode) ? rawMergeMode : 'override';
