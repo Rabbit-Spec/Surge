@@ -1,7 +1,7 @@
 /**
  * Sub-Sync
- * 更新日期：2026.12.02
- * 版本：0.0.9
+ * 更新日期：2026.12.03
+ * 版本：0.0.10
  * 统一处理 Surge http-request（/nodes.list、/module.sgmodule）与 Panel 面板展示
  * 固定直连请求上游订阅，拦截开关关闭时的异常响应并保护本地缓存与节点不被覆盖
  */
@@ -177,16 +177,20 @@ function fetchUrl(url) {
         timeout: 15,
       },
       (error, response, data) => {
+        const bodyText = data !== undefined && data !== null ? String(data) : '';
         if (error || !response || response.status !== 200) {
           resolve({
             ok: false,
+            status: response ? response.status : 0,
             error: error || `HTTP ${response ? response.status : '000'}`,
+            data: bodyText,
           });
         } else {
           resolve({
             ok: true,
+            status: response.status,
             headers: response.headers || {},
-            data: String(data || ''),
+            data: bodyText,
           });
         }
       }
@@ -414,19 +418,19 @@ async function fetchAndStoreSubscription(url, sourceName) {
 
   console.log(`开始直连请求机场订阅 (${sourceName})...`);
   const res = await fetchUrl(url);
-  const raw = res.ok
+  const raw = res.data
     ? res.data.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     : '';
 
   const nonConfigReason = detectNonConfigError(res, raw);
   if (nonConfigReason) {
-    const preview = raw.slice(0, 150).replace(/\n/g, ' ');
+    const preview = raw.trim().replace(/\s+/g, ' ').slice(0, 200);
     return {
       ok: false,
       status: 502,
       shortError: nonConfigReason,
       error: preview
-        ? `订阅拉取失败 (${nonConfigReason}) | 预览: ${preview}`
+        ? `订阅拉取失败 (${nonConfigReason}) | 响应预览: ${preview}`
         : `订阅拉取失败 (${nonConfigReason})`,
     };
   }
@@ -542,7 +546,7 @@ async function handleHttpRequest() {
       recordError(result.shortError || result.error);
       if (cacheData) {
         sourceTag = '缓存(降级)';
-        console.log(`模块直连刷新失败，已降级使用本地旧缓存: ${result.shortError || result.error}`);
+        console.log(`模块直连刷新失败，已降级使用本地旧缓存: ${result.error || result.shortError}`);
       } else {
         return reply(result.status, result.error);
       }
@@ -591,6 +595,7 @@ async function handlePanel() {
   if (isButtonTrigger) {
     actionResult = await fetchAndStoreSubscription(subUrl, 'panel');
     if (!actionResult.ok) {
+      console.log(`面板手动刷新失败: ${actionResult.error || actionResult.shortError}`);
       recordError(actionResult.shortError || actionResult.error);
     }
   }
