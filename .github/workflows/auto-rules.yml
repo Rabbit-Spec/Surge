@@ -356,6 +356,9 @@ jobs:
           URL_PROXY="https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/WhatsApp.list"
           process_rule "$URL_PROXY" "WhatsApp.list" "深巷有喵的「WhatsApp」规则" "Matrix-io"
 
+          URL_PROXY="https://raw.githubusercontent.com/Centralmatrix3/Matrix-io/refs/heads/master/Ruleset/Surge/WeChat.list"
+          process_rule "$URL_PROXY" "WeChat.list" "深巷有喵的「WeChat」规则" "Matrix-io"
+
           # AMEKIN 仓库
           URL_PROXY="https://raw.githubusercontent.com/AMEKIN/Surge/refs/heads/main/rules/Meta.list"
           process_rule "$URL_PROXY" "Meta.list" "深巷有喵的「Meta」规则" "AMEKIN 仓库"
