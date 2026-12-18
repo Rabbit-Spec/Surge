@@ -1,8 +1,8 @@
 # NAME: 深巷有喵的「Proxy」规则
 # AUTHOR: Rabbit-Spec
 # REPO: https://github.com/Rabbit-Spec/Surge
-# UPDATED: 2026.12.18 07:12:03
-# TOTAL: 26874
+# UPDATED: 2026.12.19 07:12:31
+# TOTAL: 26875
 
 # ======= 手动维护规则 ========
 # SNBFORUMS
@@ -13288,6 +13288,7 @@ DOMAIN-SUFFIX,itmedia.co.jp
 DOMAIN-SUFFIX,itnel.com
 DOMAIN-SUFFIX,itools.info
 DOMAIN-SUFFIX,itripto.com
+DOMAIN-SUFFIX,itsacg.com
 DOMAIN-SUFFIX,itsbetterwhenyouwinit.com
 DOMAIN-SUFFIX,itsfuck.com
 DOMAIN-SUFFIX,itshidden.com
