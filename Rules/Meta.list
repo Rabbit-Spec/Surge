@@ -1,8 +1,8 @@
 # NAME: 深巷有喵的「Meta」规则
 # AUTHOR: Rabbit-Spec
 # REPO: https://github.com/Rabbit-Spec/Surge
-# UPDATED: 2026.12.22 09:54:59
-# TOTAL: 43
+# UPDATED: 2026.12.23 07:59:16
+# TOTAL: 40
 
 # ======= AMEKIN 仓库 ========
 DOMAIN-SUFFIX,aboutfacebook.com
@@ -34,7 +34,6 @@ DOMAIN-SUFFIX,whatsapp.net
 DOMAIN-SUFFIX,whatsappbusiness.com
 DOMAIN-SUFFIX,threads.com
 DOMAIN-SUFFIX,threads.net
-DOMAIN-SUFFIX,meta.ai
 DOMAIN-SUFFIX,meta.com
 DOMAIN-SUFFIX,mapillary.com
 DOMAIN-SUFFIX,getsupernatural.com
@@ -46,5 +45,3 @@ DOMAIN-SUFFIX,expresswifi.com
 DOMAIN-SUFFIX,freebasics.com
 DOMAIN-SUFFIX,freebasics.net
 DOMAIN-SUFFIX,internet.org
-IP-ASN,32934,no-resolve
-IP-ASN,63293,no-resolve
