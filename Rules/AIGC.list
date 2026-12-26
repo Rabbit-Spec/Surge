@@ -1,8 +1,8 @@
 # NAME: 深巷有喵的「AIGC」规则
 # AUTHOR: Rabbit-Spec
 # REPO: https://github.com/Rabbit-Spec/Surge
-# UPDATED: 2026.12.26 07:36:23
-# TOTAL: 578
+# UPDATED: 2026.12.27 07:10:19
+# TOTAL: 577
 
 # ======= 手动维护规则 ========
 # Cursor
@@ -100,6 +100,7 @@ DOMAIN,frontier-sg.capcut.com
 DOMAIN,gateway.ai.cloudflare.com
 DOMAIN,gateway.bingviz.microsoft.net
 DOMAIN,gateway.bingviz.microsoftapp.net
+DOMAIN,geller-pa.googleapis.com
 DOMAIN,geminiweb-pa.clients.google.com
 DOMAIN,geminiweb-pa.clients6.google.com
 DOMAIN,graph.facebook.com
@@ -143,6 +144,7 @@ DOMAIN,p16-seeyou-sg.ibyteimg.com
 DOMAIN,p19-dreamina-sign-sg.ibyteimg.com
 DOMAIN,ppl-ai-file-upload.s3.amazonaws.com
 DOMAIN,pplx-res.cloudinary.com
+DOMAIN,proactivebackend-pa.googleapis.com
 DOMAIN,production-copilot-host-austriaeast.webpubsub.azure.com
 DOMAIN,production-copilot-host-centralus-02.webpubsub.azure.com
 DOMAIN,production-copilot-host-centralus.webpubsub.azure.com
@@ -193,7 +195,6 @@ DOMAIN-SUFFIX,ai.google.dev
 DOMAIN-SUFFIX,ai.meta.com
 DOMAIN-SUFFIX,ai.studio
 DOMAIN-SUFFIX,aicode.googleapis.com
-DOMAIN-SUFFIX,aida.googleapis.com
 DOMAIN-SUFFIX,aidemos.meta.com
 DOMAIN-SUFFIX,aihubmix.com
 DOMAIN-SUFFIX,aisandbox-pa.googleapis.com
@@ -388,7 +389,6 @@ DOMAIN-SUFFIX,kling.ai
 DOMAIN-SUFFIX,krea.ai
 DOMAIN-SUFFIX,labs.google
 DOMAIN-SUFFIX,labs.google.com
-DOMAIN-SUFFIX,labstailwind.pa.googleapis.com
 DOMAIN-SUFFIX,langchain.com
 DOMAIN-SUFFIX,launchdarkly.com
 DOMAIN-SUFFIX,lcicat.org
@@ -499,7 +499,6 @@ DOMAIN-SUFFIX,replit.app
 DOMAIN-SUFFIX,replit.com
 DOMAIN-SUFFIX,replit.dev
 DOMAIN-SUFFIX,riffusion.com
-DOMAIN-SUFFIX,robinfrontend-pa.googleapis.com
 DOMAIN-SUFFIX,runway.com
 DOMAIN-SUFFIX,runwayml.com
 DOMAIN-SUFFIX,seaart.ai
